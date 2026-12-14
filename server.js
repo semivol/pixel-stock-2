@@ -1,9 +1,16 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
-const os = require("node:os");
 const crypto = require("node:crypto");
-const { execFile } = require("node:child_process");
+const cloudinary = require("cloudinary").v2;
+const multer = require("multer");
+const { CloudinaryStorage } = require("multer-storage-cloudinary");
+
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET
+});
 
 const host = "127.0.0.1";
 const port = Number(process.env.PORT) || 3000;
@@ -12,8 +19,6 @@ const uploadsDir = path.join(publicDir, "assets", "uploads");
 const UPLOADS_URL_PREFIX = "/assets/uploads/";
 const dataFile = path.join(publicDir, "data.json");
 const sessionsFile = path.join(publicDir, "sessions.json");
-
-fs.mkdirSync(uploadsDir, { recursive: true });
 
 let db = fs.existsSync(dataFile)
   ? JSON.parse(fs.readFileSync(dataFile, "utf8"))
@@ -135,8 +140,20 @@ function isSafeImageDataUrl(value, maxLength = 10 * 1024 * 1024) {
   return typeof value === "string" && value.length <= maxLength && /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(value);
 }
 
+function isRemoteImageUrl(value) {
+  return typeof value === "string" && /^https?:\/\//i.test(value.trim());
+}
+
+function isCloudinaryUrl(value) {
+  return typeof value === "string" && /^https?:\/\/res\.cloudinary\.com\//i.test(value.trim());
+}
+
 function isUploadPath(value) {
   return typeof value === "string" && /^\/assets\/uploads\/[A-Za-z0-9._-]+$/.test(value) && !value.includes("..");
+}
+
+function isStoredImageUrl(value) {
+  return isRemoteImageUrl(value) || isUploadPath(value);
 }
 
 function resolveUploadFilePath(uploadUrl) {
@@ -148,7 +165,7 @@ function resolveUploadFilePath(uploadUrl) {
 }
 
 function hasStoredImage(value) {
-  return isUploadPath(value) || (typeof value === "string" && value.startsWith("data:image/"));
+  return isRemoteImageUrl(value) || isUploadPath(value) || (typeof value === "string" && value.startsWith("data:image/"));
 }
 
 function sanitizeUploadPrefix(prefix) {
@@ -156,119 +173,123 @@ function sanitizeUploadPrefix(prefix) {
   return cleaned.slice(0, 48) || "img";
 }
 
-function saveImageBufferSync(buffer, ext, prefix) {
-  const safeExt = IMAGE_MIME_BY_EXT[ext] ? ext : ".jpg";
-  const hash = crypto.createHash("sha256").update(buffer).digest("hex").slice(0, 16);
-  const filename = `${sanitizeUploadPrefix(prefix)}-${hash}${safeExt}`;
-  const fullPath = path.join(uploadsDir, filename);
-  if (!fs.existsSync(fullPath)) {
-    fs.writeFileSync(fullPath, buffer);
-  }
-  return `${UPLOADS_URL_PREFIX}${filename}`;
+function isCloudinaryConfigured() {
+  return Boolean(
+    process.env.CLOUDINARY_CLOUD_NAME &&
+    process.env.CLOUDINARY_API_KEY &&
+    process.env.CLOUDINARY_API_SECRET
+  );
 }
 
-async function saveImageBuffer(buffer, ext, prefix) {
-  const safeExt = IMAGE_MIME_BY_EXT[ext] ? ext : ".jpg";
-  const hash = crypto.createHash("sha256").update(buffer).digest("hex").slice(0, 16);
-  const filename = `${sanitizeUploadPrefix(prefix)}-${hash}${safeExt}`;
-  const fullPath = path.join(uploadsDir, filename);
+function buildCloudinaryThumbUrl(url) {
+  if (!isCloudinaryUrl(url)) return "";
+  const marker = "/image/upload/";
+  const idx = url.indexOf(marker);
+  if (idx === -1) return url;
+  return `${url.slice(0, idx + marker.length)}c_limit,w_480,q_auto,f_auto/${url.slice(idx + marker.length)}`;
+}
+
+function extractCloudinaryPublicId(url) {
+  if (!isCloudinaryUrl(url)) return null;
   try {
-    await fs.promises.access(fullPath);
+    const parsed = new URL(url);
+    const marker = "/image/upload/";
+    const idx = parsed.pathname.indexOf(marker);
+    if (idx === -1) return null;
+    const rest = parsed.pathname.slice(idx + marker.length);
+    const segments = rest.split("/").filter(Boolean);
+    const versionIdx = segments.findIndex(seg => /^v\d+$/.test(seg));
+    const idSegments = versionIdx >= 0 ? segments.slice(versionIdx + 1) : segments;
+    if (!idSegments.length) return null;
+    return idSegments.join("/").replace(/\.[a-z0-9]+$/i, "");
   } catch {
-    await fs.promises.writeFile(fullPath, buffer);
+    return null;
   }
-  return `${UPLOADS_URL_PREFIX}${filename}`;
 }
 
-function saveDataUrlToUploadsSync(dataUrl, prefix) {
-  const parsed = parseDataUrlFast(dataUrl);
-  if (!parsed) return null;
-  const ext = IMAGE_EXT_BY_MIME[parsed.contentType];
-  if (!ext) return null;
-  const buffer = Buffer.from(parsed.base64, "base64");
-  if (!buffer.length) return null;
-  return saveImageBufferSync(buffer, ext, prefix);
+const cloudinaryStorage = new CloudinaryStorage({
+  cloudinary,
+  params: async (req, file) => ({
+    folder: "pixel-stock",
+    allowed_formats: ["jpg", "jpeg", "png", "webp", "gif"],
+    public_id: `${sanitizeUploadPrefix(file?.fieldname || "photo")}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`
+  })
+});
+
+const photoUploadMiddleware = multer({
+  storage: cloudinaryStorage,
+  limits: { fileSize: 12 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (file && typeof file.mimetype === "string" && /^image\/(?:png|jpeg|jpg|webp|gif)$/i.test(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error("Geçerli bir görsel seçin (PNG, JPG, WEBP veya GIF)."));
+    }
+  }
+}).fields([
+  { name: "image", maxCount: 1 },
+  { name: "thumbnail", maxCount: 1 }
+]);
+
+function runMulter(middleware, request, response) {
+  return new Promise((resolve, reject) => {
+    middleware(request, response, err => {
+      if (err) return reject(err);
+      resolve();
+    });
+  });
 }
 
-async function saveDataUrlToUploads(dataUrl, prefix) {
-  const parsed = parseDataUrlFast(dataUrl);
-  if (!parsed) return null;
-  const ext = IMAGE_EXT_BY_MIME[parsed.contentType];
-  if (!ext) return null;
-  const buffer = Buffer.from(parsed.base64, "base64");
-  if (!buffer.length) return null;
-  return saveImageBuffer(buffer, ext, prefix);
+async function uploadDataUrlToCloudinary(dataUrl, { folder = "pixel-stock", publicId } = {}) {
+  if (!isCloudinaryConfigured()) {
+    throw new Error("Cloudinary ortam değişkenleri tanımlı değil.");
+  }
+  const options = {
+    folder,
+    resource_type: "image"
+  };
+  if (publicId) options.public_id = sanitizeUploadPrefix(publicId);
+  const result = await cloudinary.uploader.upload(dataUrl, options);
+  if (!result || !result.secure_url) {
+    throw new Error("Cloudinary yüklemesi başarısız oldu.");
+  }
+  return result.secure_url;
 }
 
 function isUploadReferencedInDb(uploadUrl) {
-  if (!isUploadPath(uploadUrl)) return false;
+  if (!isStoredImageUrl(uploadUrl)) return false;
+  const targetPublicId = extractCloudinaryPublicId(uploadUrl);
+  const matches = value => {
+    if (!value) return false;
+    if (value === uploadUrl) return true;
+    if (targetPublicId && isCloudinaryUrl(value)) {
+      return extractCloudinaryPublicId(value) === targetPublicId;
+    }
+    return false;
+  };
   for (const user of db.users) {
-    if (user.avatar === uploadUrl || user.banner === uploadUrl) return true;
-    if (Array.isArray(user.avatarHistory) && user.avatarHistory.includes(uploadUrl)) return true;
-    if (Array.isArray(user.bannerHistory) && user.bannerHistory.includes(uploadUrl)) return true;
+    if (matches(user.avatar) || matches(user.banner)) return true;
+    if (Array.isArray(user.avatarHistory) && user.avatarHistory.some(matches)) return true;
+    if (Array.isArray(user.bannerHistory) && user.bannerHistory.some(matches)) return true;
   }
   for (const photo of db.photos) {
-    if (photo.image === uploadUrl || photo.thumbnail === uploadUrl) return true;
+    if (matches(photo.image) || matches(photo.thumbnail)) return true;
   }
   return false;
 }
 
 function removeUnreferencedUpload(uploadUrl) {
-  if (!isUploadPath(uploadUrl) || isUploadReferencedInDb(uploadUrl)) return;
+  if (!isStoredImageUrl(uploadUrl) || isUploadReferencedInDb(uploadUrl)) return;
+  if (isCloudinaryUrl(uploadUrl)) {
+    if (!isCloudinaryConfigured()) return;
+    const publicId = extractCloudinaryPublicId(uploadUrl);
+    if (!publicId) return;
+    cloudinary.uploader.destroy(publicId, { invalidate: true }).catch(() => {});
+    return;
+  }
   const filePath = resolveUploadFilePath(uploadUrl);
   if (!filePath) return;
   fs.promises.unlink(filePath).catch(() => {});
-}
-
-function migrateEmbeddedImagesToDisk() {
-  let migrated = 0;
-  for (const user of db.users) {
-    const uid = sanitizeUploadPrefix(user.id || "user");
-    if (typeof user.avatar === "string" && user.avatar.startsWith("data:image/")) {
-      const saved = saveDataUrlToUploadsSync(user.avatar, `avatar-${uid}`);
-      if (saved) { user.avatar = saved; migrated += 1; }
-    }
-    if (typeof user.banner === "string" && user.banner.startsWith("data:image/")) {
-      const saved = saveDataUrlToUploadsSync(user.banner, `banner-${uid}`);
-      if (saved) { user.banner = saved; migrated += 1; }
-    }
-    if (Array.isArray(user.avatarHistory)) {
-      user.avatarHistory = user.avatarHistory.map(item => {
-        if (typeof item === "string" && item.startsWith("data:image/")) {
-          const saved = saveDataUrlToUploadsSync(item, `avatar-${uid}`);
-          if (saved) { migrated += 1; return saved; }
-        }
-        return item;
-      });
-    }
-    if (Array.isArray(user.bannerHistory)) {
-      user.bannerHistory = user.bannerHistory.map(item => {
-        if (typeof item === "string" && item.startsWith("data:image/")) {
-          const saved = saveDataUrlToUploadsSync(item, `banner-${uid}`);
-          if (saved) { migrated += 1; return saved; }
-        }
-        return item;
-      });
-    }
-  }
-  for (const photo of db.photos) {
-    const pid = sanitizeUploadPrefix(photo.id || "photo");
-    if (typeof photo.image === "string" && photo.image.startsWith("data:image/")) {
-      const saved = saveDataUrlToUploadsSync(photo.image, `${pid}-full`);
-      if (saved) { photo.image = saved; migrated += 1; }
-    }
-    if (typeof photo.thumbnail === "string" && photo.thumbnail.startsWith("data:image/")) {
-      const saved = saveDataUrlToUploadsSync(photo.thumbnail, `${pid}-thumb`);
-      if (saved) { photo.thumbnail = saved; migrated += 1; }
-    }
-  }
-  if (migrated > 0) {
-    const tempFile = `${dataFile}.tmp`;
-    fs.writeFileSync(tempFile, JSON.stringify(db));
-    fs.renameSync(tempFile, dataFile);
-    console.log(`${migrated} gömülü görsel assets/uploads klasörüne taşındı.`);
-  }
-  return migrated;
 }
 
 const MEDIA_CACHE_MAX_BYTES = 48 * 1024 * 1024;
@@ -510,10 +531,25 @@ function publicComment(comment, usersById = null) {
   };
 }
 
-function publicPhoto(photo, usersById = null) {
+function getPhotoImageUrl(photo) {
+  if (!photo) return "";
+  if (isRemoteImageUrl(photo.image)) return photo.image;
+  return `/api/photos/${encodeURIComponent(photo.id)}/image?size=full`;
+}
+
+function getPhotoThumbUrl(photo) {
+  if (!photo) return "";
+  if (isRemoteImageUrl(photo.thumbnail)) return photo.thumbnail;
+  if (isCloudinaryUrl(photo.image)) return buildCloudinaryThumbUrl(photo.image);
+  if (isRemoteImageUrl(photo.image)) return photo.image;
   const hasThumbnail = Boolean(photo.thumbnail);
-  const thumbUrl = `/api/photos/${encodeURIComponent(photo.id)}/image?size=thumb${hasThumbnail ? "&t=1" : ""}`;
-  const imageUrl = `/api/photos/${encodeURIComponent(photo.id)}/image?size=full`;
+  return `/api/photos/${encodeURIComponent(photo.id)}/image?size=thumb${hasThumbnail ? "&t=1" : ""}`;
+}
+
+function publicPhoto(photo, usersById = null) {
+  const hasThumbnail = Boolean(photo.thumbnail) || isRemoteImageUrl(photo.image);
+  const thumbUrl = getPhotoThumbUrl(photo);
+  const imageUrl = getPhotoImageUrl(photo);
   const owner = usersById ? usersById.get(photo.ownerId) : db.users.find(user => user.id === photo.ownerId);
   const ownerUsername = owner?.username || "";
   return {
@@ -684,7 +720,7 @@ function publicNotification(notif, usersById = null, photosById = null) {
     ? (photosById ? photosById.get(notif.photoId) : db.photos.find(item => item.id === notif.photoId))
     : null;
   const photoThumb = photo && photo.status === "approved"
-    ? `/api/photos/${encodeURIComponent(photo.id)}/image?size=thumb${photo.thumbnail ? "&t=1" : ""}`
+    ? getPhotoThumbUrl(photo)
     : "";
   return {
     id: notif.id,
@@ -930,8 +966,16 @@ async function handleApi(request, response, url) {
     if (typeof body.avatar === "string" && body.avatar !== "") {
       let nextAvatar = "";
       if (isSafeImageDataUrl(body.avatar, 3 * 1024 * 1024)) {
-        nextAvatar = await saveDataUrlToUploads(body.avatar, `avatar-${user.id}`);
-      } else if (isUploadPath(body.avatar) && (body.avatar === user.avatar || (Array.isArray(user.avatarHistory) && user.avatarHistory.includes(body.avatar)))) {
+        try {
+          nextAvatar = await uploadDataUrlToCloudinary(body.avatar, {
+            folder: "pixel-stock/avatars",
+            publicId: `avatar-${user.id}-${Date.now()}`
+          });
+        } catch (err) {
+          console.error("Cloudinary avatar yükleme hatası:", err);
+          return sendJson(response, 502, { error: "Profil fotoğrafı Cloudinary'ye yüklenemedi." });
+        }
+      } else if (isStoredImageUrl(body.avatar) && (body.avatar === user.avatar || (Array.isArray(user.avatarHistory) && user.avatarHistory.includes(body.avatar)))) {
         nextAvatar = body.avatar;
       }
       if (!nextAvatar) {
@@ -943,8 +987,16 @@ async function handleApi(request, response, url) {
       if (typeof body.avatarOriginal === "string" && body.avatarOriginal !== "") {
         let nextAvatarOriginal = "";
         if (isSafeImageDataUrl(body.avatarOriginal, 5 * 1024 * 1024)) {
-          nextAvatarOriginal = await saveDataUrlToUploads(body.avatarOriginal, `avatar-${user.id}`);
-        } else if (isUploadPath(body.avatarOriginal) && user.avatarHistory.includes(body.avatarOriginal)) {
+          try {
+            nextAvatarOriginal = await uploadDataUrlToCloudinary(body.avatarOriginal, {
+              folder: "pixel-stock/avatars",
+              publicId: `avatar-orig-${user.id}-${Date.now()}`
+            });
+          } catch (err) {
+            console.error("Cloudinary orijinal avatar yükleme hatası:", err);
+            return sendJson(response, 502, { error: "Orijinal profil fotoğrafı Cloudinary'ye yüklenemedi." });
+          }
+        } else if (isStoredImageUrl(body.avatarOriginal) && user.avatarHistory.includes(body.avatarOriginal)) {
           nextAvatarOriginal = body.avatarOriginal;
         }
         if (!nextAvatarOriginal) {
@@ -965,8 +1017,16 @@ async function handleApi(request, response, url) {
     if (typeof body.banner === "string" && body.banner !== "") {
       let nextBanner = "";
       if (isSafeImageDataUrl(body.banner, 5 * 1024 * 1024)) {
-        nextBanner = await saveDataUrlToUploads(body.banner, `banner-${user.id}`);
-      } else if (isUploadPath(body.banner) && (body.banner === user.banner || (Array.isArray(user.bannerHistory) && user.bannerHistory.includes(body.banner)))) {
+        try {
+          nextBanner = await uploadDataUrlToCloudinary(body.banner, {
+            folder: "pixel-stock/banners",
+            publicId: `banner-${user.id}-${Date.now()}`
+          });
+        } catch (err) {
+          console.error("Cloudinary banner yükleme hatası:", err);
+          return sendJson(response, 502, { error: "Banner görseli Cloudinary'ye yüklenemedi." });
+        }
+      } else if (isStoredImageUrl(body.banner) && (body.banner === user.banner || (Array.isArray(user.bannerHistory) && user.bannerHistory.includes(body.banner)))) {
         nextBanner = body.banner;
       }
       if (!nextBanner) {
@@ -977,8 +1037,16 @@ async function handleApi(request, response, url) {
       if (typeof body.bannerOriginal === "string" && body.bannerOriginal !== "") {
         let nextBannerOriginal = "";
         if (isSafeImageDataUrl(body.bannerOriginal, 5 * 1024 * 1024)) {
-          nextBannerOriginal = await saveDataUrlToUploads(body.bannerOriginal, `banner-${user.id}`);
-        } else if (isUploadPath(body.bannerOriginal) && user.bannerHistory.includes(body.bannerOriginal)) {
+          try {
+            nextBannerOriginal = await uploadDataUrlToCloudinary(body.bannerOriginal, {
+              folder: "pixel-stock/banners",
+              publicId: `banner-orig-${user.id}-${Date.now()}`
+            });
+          } catch (err) {
+            console.error("Cloudinary orijinal banner yükleme hatası:", err);
+            return sendJson(response, 502, { error: "Orijinal banner görseli Cloudinary'ye yüklenemedi." });
+          }
+        } else if (isStoredImageUrl(body.bannerOriginal) && user.bannerHistory.includes(body.bannerOriginal)) {
           nextBannerOriginal = body.bannerOriginal;
         }
         if (!nextBannerOriginal) {
@@ -1269,6 +1337,11 @@ async function handleApi(request, response, url) {
     const requester = getUser(request);
     const allowed = isAdmin(request) || requester?.id === target.id || (target.status === "approved" && !target.blocked);
     if (!allowed) return sendJson(response, 403, { error: "Erişim yetkiniz yok." });
+    if (isRemoteImageUrl(target.avatar)) {
+      response.writeHead(302, { Location: target.avatar, "Cache-Control": "public, max-age=3600" });
+      response.end();
+      return;
+    }
     const entry = getCachedMedia(`avatar:${target.id}`, target.avatar);
     if (!entry) return sendJson(response, 404, { error: "Avatar verisi bulunamadı." });
     sendCachedMedia(request, response, entry, "public, max-age=86400");
@@ -1303,6 +1376,14 @@ async function handleApi(request, response, url) {
     const size = search?.get("size") === "full" ? "full" : "thumb";
     const useThumb = size === "thumb" && hasStoredImage(photo.thumbnail);
     const mediaSource = useThumb ? photo.thumbnail : photo.image;
+    if (isRemoteImageUrl(mediaSource)) {
+      const redirectUrl = size === "thumb" && !useThumb && isCloudinaryUrl(mediaSource)
+        ? buildCloudinaryThumbUrl(mediaSource)
+        : mediaSource;
+      response.writeHead(302, { Location: redirectUrl, "Cache-Control": "public, max-age=3600" });
+      response.end();
+      return;
+    }
     const cacheKey = `photo:${photo.id}:${useThumb ? "thumb" : "full"}`;
     const entry = getCachedMedia(cacheKey, mediaSource);
     if (!entry) return sendJson(response, 404, { error: "Görsel verisi bulunamadı." });
@@ -1313,19 +1394,77 @@ async function handleApi(request, response, url) {
   if (url === "/api/photos" && request.method === "POST") {
     const user = getUser(request);
     if (!user) return sendJson(response, 401, { error: "Oturum açmanız gerekiyor." });
-    const body = await readJson(request);
-    if (!isSafeImageDataUrl(body.image, 11 * 1024 * 1024)) return sendJson(response, 400, { error: "Geçerli bir görsel seçin (PNG, JPG, WEBP veya GIF)." });
+    if (!isCloudinaryConfigured()) {
+      return sendJson(response, 500, { error: "Cloudinary ortam değişkenleri (CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET) tanımlı değil." });
+    }
+    const contentType = String(request.headers["content-type"] || "").toLowerCase();
     const photoId = id("photo");
-    const imagePath = await saveDataUrlToUploads(body.image, `${photoId}-full`);
-    if (!imagePath) return sendJson(response, 400, { error: "Görsel dosyası kaydedilemedi." });
-    const thumbnailPath = isSafeImageDataUrl(body.thumbnail, 1024 * 1024)
-      ? (await saveDataUrlToUploads(body.thumbnail, `${photoId}-thumb`)) || ""
-      : "";
-    const title = String(body.title || "").trim().slice(0, 100) || "Adsız Görsel";
-    const category = String(body.category || "Doğa").trim().slice(0, 40) || "Doğa";
-    db.photos.push({ id: photoId, title, category, description: String(body.description || "").slice(0, 500), image: imagePath, thumbnail: thumbnailPath, height: 620, status: "pending", ownerId: user.id, createdAt: Date.now(), likes: [], savedBy: [], comments: [], reports: [], profileVisible: true });
+    let imageUrl = "";
+    let thumbnailUrl = "";
+    let title = "";
+    let category = "Doğa";
+    let description = "";
+
+    if (contentType.includes("multipart/form-data")) {
+      try {
+        await runMulter(photoUploadMiddleware, request, response);
+      } catch (err) {
+        return sendJson(response, 400, { error: err.message || "Görsel yüklenemedi." });
+      }
+      const imageFile = request.files?.image?.[0];
+      const thumbFile = request.files?.thumbnail?.[0];
+      imageUrl = imageFile?.secure_url || imageFile?.path || "";
+      if (!imageUrl) {
+        return sendJson(response, 400, { error: "Geçerli bir görsel seçin (PNG, JPG, WEBP veya GIF)." });
+      }
+      thumbnailUrl = thumbFile?.secure_url || thumbFile?.path || buildCloudinaryThumbUrl(imageUrl);
+      const body = request.body || {};
+      title = String(body.title || "").trim().slice(0, 100) || "Adsız Görsel";
+      category = String(body.category || "Doğa").trim().slice(0, 40) || "Doğa";
+      description = String(body.description || "").slice(0, 500);
+    } else {
+      const body = await readJson(request);
+      if (!isSafeImageDataUrl(body.image, 11 * 1024 * 1024)) {
+        return sendJson(response, 400, { error: "Geçerli bir görsel seçin (PNG, JPG, WEBP veya GIF)." });
+      }
+      try {
+        imageUrl = await uploadDataUrlToCloudinary(body.image, {
+          folder: "pixel-stock",
+          publicId: `${photoId}-full`
+        });
+        thumbnailUrl = buildCloudinaryThumbUrl(imageUrl);
+      } catch (err) {
+        console.error("Cloudinary görsel yükleme hatası:", err);
+        return sendJson(response, 502, { error: "Görsel Cloudinary'ye yüklenemedi." });
+      }
+      title = String(body.title || "").trim().slice(0, 100) || "Adsız Görsel";
+      category = String(body.category || "Doğa").trim().slice(0, 40) || "Doğa";
+      description = String(body.description || "").slice(0, 500);
+    }
+
+    const newPhoto = {
+      id: photoId,
+      title,
+      category,
+      description,
+      image: imageUrl,
+      thumbnail: thumbnailUrl,
+      height: 620,
+      status: "pending",
+      ownerId: user.id,
+      createdAt: Date.now(),
+      likes: [],
+      savedBy: [],
+      comments: [],
+      reports: [],
+      profileVisible: true
+    };
+    db.photos.push(newPhoto);
     saveDb();
-    return sendJson(response, 201, { message: "Görsel admin onayına gönderildi." });
+    return sendJson(response, 201, {
+      message: "Görsel admin onayına gönderildi.",
+      photo: publicPhoto(newPhoto)
+    });
   }
   const photoLike = url.match(/^\/api\/photos\/([^/]+)\/like$/);
   if (photoLike && request.method === "POST") {
@@ -1556,7 +1695,7 @@ async function handleApi(request, response, url) {
     db.photos.forEach(photo => {
       if (!Array.isArray(photo.reports) || !photo.reports.length) return;
       const owner = usersById.get(photo.ownerId);
-      const image = `/api/photos/${encodeURIComponent(photo.id)}/image?size=thumb${photo.thumbnail ? "&t=1" : ""}`;
+      const image = getPhotoThumbUrl(photo);
       photo.reports.forEach(report => {
         photoReports.push({ ...report, photoId:photo.id, photoTitle:photo.title, image, ownerName:owner ? owner.name : "Sistem" });
       });
@@ -1666,9 +1805,15 @@ async function handleApi(request, response, url) {
     if (!isSafeImageDataUrl(body.thumbnail, 1024 * 1024)) {
       return sendJson(response, 400, { error: "Geçersiz küçük görsel verisi." });
     }
-    const savedThumb = await saveDataUrlToUploads(body.thumbnail, `${photo.id}-thumb`);
-    if (!savedThumb) {
-      return sendJson(response, 400, { error: "Küçük görsel dosyası kaydedilemedi." });
+    let savedThumb = "";
+    try {
+      savedThumb = await uploadDataUrlToCloudinary(body.thumbnail, {
+        folder: "pixel-stock/thumbnails",
+        publicId: `${photo.id}-thumb-${Date.now()}`
+      });
+    } catch (err) {
+      console.error("Cloudinary küçük görsel yükleme hatası:", err);
+      return sendJson(response, 502, { error: "Küçük görsel Cloudinary'ye yüklenemedi." });
     }
     const oldThumb = photo.thumbnail;
     photo.thumbnail = savedThumb;
@@ -1677,7 +1822,7 @@ async function handleApi(request, response, url) {
     saveDb();
     return sendJson(response, 200, {
       ok: true,
-      thumbUrl: `/api/photos/${encodeURIComponent(photo.id)}/image?size=thumb&t=1`
+      thumbUrl: getPhotoThumbUrl(photo)
     });
   }
   const photoCategoryUpdate = url.match(/^\/api\/admin\/photos\/([^/]+)\/category$/);
@@ -1895,111 +2040,6 @@ const server = http.createServer(async (request, response) => {
   }
 });
 
-const PS_THUMB_BATCH_SCRIPT = [
-  "Add-Type -AssemblyName System.Drawing",
-  "$items = Get-Content -Raw -Path $env:PS_MANIFEST | ConvertFrom-Json",
-  "if ($items -isnot [System.Array]) { $items = @($items) }",
-  "$jpegCodec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' } | Select-Object -First 1",
-  "foreach ($it in $items) {",
-  "  try {",
-  "    $img = [System.Drawing.Image]::FromFile($it.inPath)",
-  "    try {",
-  "      if ($img.PropertyIdList -contains 274) {",
-  "        $orient = [BitConverter]::ToUInt16($img.GetPropertyItem(274).Value, 0)",
-  "        switch ($orient) {",
-  "          2 { $img.RotateFlip([System.Drawing.RotateFlipType]::RotateNoneFlipX) }",
-  "          3 { $img.RotateFlip([System.Drawing.RotateFlipType]::Rotate180FlipNone) }",
-  "          4 { $img.RotateFlip([System.Drawing.RotateFlipType]::Rotate180FlipX) }",
-  "          5 { $img.RotateFlip([System.Drawing.RotateFlipType]::Rotate90FlipX) }",
-  "          6 { $img.RotateFlip([System.Drawing.RotateFlipType]::Rotate90FlipNone) }",
-  "          7 { $img.RotateFlip([System.Drawing.RotateFlipType]::Rotate270FlipX) }",
-  "          8 { $img.RotateFlip([System.Drawing.RotateFlipType]::Rotate270FlipNone) }",
-  "        }",
-  "      }",
-  "      $scale = [Math]::Min(1.0, 480.0 / [double][Math]::Max($img.Width, $img.Height))",
-  "      $w = [Math]::Max(1, [int][Math]::Round($img.Width * $scale))",
-  "      $h = [Math]::Max(1, [int][Math]::Round($img.Height * $scale))",
-  "      $bmp = New-Object System.Drawing.Bitmap($w, $h, [System.Drawing.Imaging.PixelFormat]::Format24bppRgb)",
-  "      try {",
-  "        $g = [System.Drawing.Graphics]::FromImage($bmp)",
-  "        try {",
-  "          $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic",
-  "          $g.DrawImage($img, 0, 0, $w, $h)",
-  "        } finally { $g.Dispose() }",
-  "        $ep = New-Object System.Drawing.Imaging.EncoderParameters(1)",
-  "        $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter([System.Drawing.Imaging.Encoder]::Quality, 72L)",
-  "        $bmp.Save($it.outPath, $jpegCodec, $ep)",
-  "        $ep.Dispose()",
-  "      } finally { $bmp.Dispose() }",
-  "    } finally { $img.Dispose() }",
-  "  } catch {}",
-  "}"
-].join("\n");
-
-let thumbBackfillActive = false;
-
-async function backfillMissingThumbnailsOnStartup() {
-  if (process.platform !== "win32" || thumbBackfillActive) return;
-  const targets = db.photos.filter(
-    photo => !hasStoredImage(photo.thumbnail) && hasStoredImage(photo.image)
-  );
-  if (!targets.length) return;
-  thumbBackfillActive = true;
-  const tmpPrefix = path.join(os.tmpdir(), `ps-thumb-${crypto.randomBytes(6).toString("hex")}`);
-  const manifestPath = `${tmpPrefix}-manifest.json`;
-  const jobs = [];
-  try {
-    for (let i = 0; i < targets.length; i += 1) {
-      const photo = targets[i];
-      const outPath = `${tmpPrefix}-${i}.jpg`;
-      if (isUploadPath(photo.image)) {
-        const diskPath = resolveUploadFilePath(photo.image);
-        if (!diskPath || !fs.existsSync(diskPath)) continue;
-        jobs.push({ photo, inPath: diskPath, outPath, tempIn: false });
-      } else {
-        const parsed = parseDataUrlFast(photo.image);
-        if (!parsed) continue;
-        const inPath = `${tmpPrefix}-${i}.in`;
-        await fs.promises.writeFile(inPath, Buffer.from(parsed.base64, "base64"));
-        jobs.push({ photo, inPath, outPath, tempIn: true });
-      }
-    }
-    if (!jobs.length) return;
-    await fs.promises.writeFile(manifestPath, JSON.stringify(jobs.map(j => ({ inPath: j.inPath, outPath: j.outPath }))));
-    await new Promise(resolve => {
-      execFile(
-        "powershell.exe",
-        ["-NoProfile", "-Command", PS_THUMB_BATCH_SCRIPT],
-        { env: { ...process.env, PS_MANIFEST: manifestPath }, timeout: 30000, windowsHide: true },
-        () => resolve()
-      );
-    });
-    let updated = 0;
-    for (const job of jobs) {
-      if (fs.existsSync(job.outPath)) {
-        const buf = await fs.promises.readFile(job.outPath);
-        if (buf.length > 0 && buf.length < 1024 * 1024) {
-          job.photo.thumbnail = await saveImageBuffer(buf, ".jpg", `${job.photo.id}-thumb`);
-          invalidateMediaCache(`photo:${job.photo.id}:`);
-          updated += 1;
-        }
-      }
-    }
-    if (updated > 0) saveDb();
-  } catch {
-  } finally {
-    thumbBackfillActive = false;
-    await fs.promises.unlink(manifestPath).catch(() => {});
-    for (const job of jobs) {
-      if (job.tempIn) await fs.promises.unlink(job.inPath).catch(() => {});
-      await fs.promises.unlink(job.outPath).catch(() => {});
-    }
-  }
-}
-
-migrateEmbeddedImagesToDisk();
-
-server.listen(port, host, () => {
-  console.log(`Pixel Stock çalışıyor: http://localhost:${port}`);
-  void backfillMissingThumbnailsOnStartup();
+server.listen(port, "0.0.0.0", () => {
+  console.log(`Pixel Stock çalışıyor: http://0.0.0.0:${port}`);
 });
