@@ -5,6 +5,7 @@ const crypto = require("node:crypto");
 const cloudinary = require("cloudinary").v2;
 const multer = require("multer");
 const { CloudinaryStorage } = require("multer-storage-cloudinary");
+const { Pool } = require("pg");
 
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -19,6 +20,22 @@ const uploadsDir = path.join(publicDir, "assets", "uploads");
 const UPLOADS_URL_PREFIX = "/assets/uploads/";
 const dataFile = path.join(publicDir, "data.json");
 const sessionsFile = path.join(publicDir, "sessions.json");
+const DATABASE_URL = String(process.env.DATABASE_URL || "").trim();
+const usePostgres = Boolean(DATABASE_URL);
+const APP_STATE_DB_ID = 1;
+const APP_STATE_SESSIONS_ID = 2;
+const pgPool = usePostgres
+  ? new Pool({
+      connectionString: DATABASE_URL,
+      ssl: { rejectUnauthorized: false }
+    })
+  : null;
+
+if (pgPool) {
+  pgPool.on("error", error => {
+    console.error("PostgreSQL bağlantı havuzu hatası:", error);
+  });
+}
 const CLOUDINARY_TRANSFORM_TOKEN_RE = /^(?:w|h|c|q|f|g|ar|dpr|e|b|r|fl|t|x|y|z|l|u|o|a|bo|co|cs|dn|du|eo|if|pg|so|sp|vc)_[a-z0-9:._-]+$/i;
 
 function isProfileAssetUrl(value) {
@@ -57,40 +74,55 @@ function dedupePhotosList(photos) {
   return result;
 }
 
-let db = fs.existsSync(dataFile)
-  ? JSON.parse(fs.readFileSync(dataFile, "utf8"))
-  : { users: [], photos: [] };
-db.photos = dedupePhotosList(db.photos || []);
-db.users = db.users || [];
-db.photos.forEach(photo => {
-  if (!["approved", "pending", "rejected", "removed"].includes(photo.status)) photo.status = "pending";
-  if ("thumbnail" in photo) delete photo.thumbnail;
-  photo.likes = Array.isArray(photo.likes) ? photo.likes : [];
-  photo.savedBy = Array.isArray(photo.savedBy) ? photo.savedBy : [];
-  photo.comments = Array.isArray(photo.comments) ? photo.comments : [];
-  photo.comments.forEach(comment => {
-    if (typeof comment.status !== "string") comment.status = "approved";
-    comment.reports = Array.isArray(comment.reports) ? comment.reports : [];
-    if (typeof comment.parentId !== "string") comment.parentId = "";
+function normalizeDb(raw) {
+  const state = raw && typeof raw === "object" ? raw : { users: [], photos: [] };
+  state.photos = dedupePhotosList(state.photos || []);
+  state.users = Array.isArray(state.users) ? state.users : [];
+  state.photos.forEach(photo => {
+    if (!["approved", "pending", "rejected", "removed"].includes(photo.status)) photo.status = "pending";
+    if ("thumbnail" in photo) delete photo.thumbnail;
+    photo.likes = Array.isArray(photo.likes) ? photo.likes : [];
+    photo.savedBy = Array.isArray(photo.savedBy) ? photo.savedBy : [];
+    photo.comments = Array.isArray(photo.comments) ? photo.comments : [];
+    photo.comments.forEach(comment => {
+      if (typeof comment.status !== "string") comment.status = "approved";
+      comment.reports = Array.isArray(comment.reports) ? comment.reports : [];
+      if (typeof comment.parentId !== "string") comment.parentId = "";
+    });
+    photo.reports = Array.isArray(photo.reports) ? photo.reports : [];
+    if (typeof photo.profileVisible !== "boolean") photo.profileVisible = true;
   });
-  photo.reports = Array.isArray(photo.reports) ? photo.reports : [];
-  if (typeof photo.profileVisible !== "boolean") photo.profileVisible = true;
-});
-db.users.forEach(user => {
-  if (typeof user.savedPublic !== "boolean") user.savedPublic = true;
-  if (typeof user.banner !== "string") user.banner = "";
-  if (!Array.isArray(user.bannerHistory)) user.bannerHistory = user.banner ? [user.banner] : [];
-  if (!Array.isArray(user.avatarHistory)) user.avatarHistory = user.avatar ? [user.avatar] : [];
-  if (typeof user.showName !== "boolean") user.showName = true;
-  if (typeof user.blocked !== "boolean") user.blocked = false;
-  if (!Array.isArray(user.followers)) user.followers = [];
-  if (!Array.isArray(user.following)) user.following = [];
-});
-db.messages = db.messages || [];
-db.profileReports = db.profileReports || [];
-db.notifications = Array.isArray(db.notifications) ? db.notifications : [];
-db.settings = db.settings && typeof db.settings === "object" ? db.settings : {};
-if (typeof db.settings.autoApprove !== "boolean") db.settings.autoApprove = false;
+  state.users.forEach(user => {
+    if (typeof user.savedPublic !== "boolean") user.savedPublic = true;
+    if (typeof user.banner !== "string") user.banner = "";
+    if (!Array.isArray(user.bannerHistory)) user.bannerHistory = user.banner ? [user.banner] : [];
+    if (!Array.isArray(user.avatarHistory)) user.avatarHistory = user.avatar ? [user.avatar] : [];
+    if (typeof user.showName !== "boolean") user.showName = true;
+    if (typeof user.blocked !== "boolean") user.blocked = false;
+    if (!Array.isArray(user.followers)) user.followers = [];
+    if (!Array.isArray(user.following)) user.following = [];
+  });
+  state.messages = Array.isArray(state.messages) ? state.messages : [];
+  state.profileReports = Array.isArray(state.profileReports) ? state.profileReports : [];
+  state.notifications = Array.isArray(state.notifications) ? state.notifications : [];
+  state.settings = state.settings && typeof state.settings === "object" ? state.settings : {};
+  if (typeof state.settings.autoApprove !== "boolean") state.settings.autoApprove = false;
+  return state;
+}
+
+function readLocalSeedData() {
+  if (!fs.existsSync(dataFile)) {
+    return normalizeDb({ users: [], photos: [] });
+  }
+  try {
+    return normalizeDb(JSON.parse(fs.readFileSync(dataFile, "utf8")));
+  } catch (error) {
+    console.error("Yerel data.json okunamadı:", error);
+    return normalizeDb({ users: [], photos: [] });
+  }
+}
+
+let db = normalizeDb({ users: [], photos: [] });
 
 const DEV_PASSWORD = process.env.DEV_PASSWORD || "taylan123";
 
@@ -108,61 +140,148 @@ function verifyDevPassword(input) {
 const userSessions = new Map();
 const adminSessions = new Map();
 
-function loadSessions() {
+function applySessionsData(saved) {
+  userSessions.clear();
+  adminSessions.clear();
+  if (!saved || typeof saved !== "object") return;
+  if (Array.isArray(saved.users)) {
+    saved.users.forEach(entry => {
+      if (Array.isArray(entry) && typeof entry[0] === "string" && typeof entry[1] === "string") {
+        userSessions.set(entry[0], entry[1]);
+      }
+    });
+  }
+  if (Array.isArray(saved.admins)) {
+    saved.admins.forEach(token => {
+      if (typeof token === "string") adminSessions.set(token, true);
+    });
+  }
+}
+
+function loadLocalSessions() {
   if (!fs.existsSync(sessionsFile)) return;
   try {
     const saved = JSON.parse(fs.readFileSync(sessionsFile, "utf8"));
-    if (Array.isArray(saved.users)) {
-      saved.users.forEach(([token, userId]) => {
-        if (typeof token === "string" && typeof userId === "string") userSessions.set(token, userId);
-      });
-    }
-    if (Array.isArray(saved.admins)) {
-      saved.admins.forEach(token => {
-        if (typeof token === "string") adminSessions.set(token, true);
-      });
-    }
+    applySessionsData(saved);
   } catch {}
+}
+
+let sessionsSavePromise = Promise.resolve();
+let sessionsSavePending = false;
+
+function flushSessions() {
+  if (sessionsSavePending) {
+    return sessionsSavePromise;
+  }
+  sessionsSavePending = true;
+  sessionsSavePromise = sessionsSavePromise.then(async () => {
+    sessionsSavePending = false;
+    const payload = {
+      users: Array.from(userSessions.entries()),
+      admins: Array.from(adminSessions.keys())
+    };
+    const serialized = JSON.stringify(payload);
+    if (usePostgres) {
+      await pgPool.query(
+        "INSERT INTO app_state (id, data) VALUES ($1, $2::jsonb) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data",
+        [APP_STATE_SESSIONS_ID, serialized]
+      );
+    } else {
+      const tempFile = `${sessionsFile}.tmp`;
+      await fs.promises.writeFile(tempFile, serialized);
+      await fs.promises.rename(tempFile, sessionsFile);
+    }
+  }).catch(error => {
+    sessionsSavePending = false;
+    console.error("Oturum verisi yazma hatası:", error);
+  });
+  return sessionsSavePromise;
 }
 
 function saveSessions() {
-  try {
-    const tempFile = `${sessionsFile}.tmp`;
-    fs.writeFileSync(tempFile, JSON.stringify({
-      users: Array.from(userSessions.entries()),
-      admins: Array.from(adminSessions.keys())
-    }));
-    fs.renameSync(tempFile, sessionsFile);
-  } catch {}
+  return flushSessions();
 }
 
-loadSessions();
+let dbSavePromise = Promise.resolve();
+let dbSavePending = false;
 
-let saveInFlight = false;
-let saveQueued = false;
-
-async function flushDb() {
-  if (saveInFlight) {
-    saveQueued = true;
-    return;
+function flushDb() {
+  if (dbSavePending) {
+    return dbSavePromise;
   }
-  saveInFlight = true;
-  try {
-    do {
-      saveQueued = false;
+  dbSavePending = true;
+  dbSavePromise = dbSavePromise.then(async () => {
+    dbSavePending = false;
+    const serialized = JSON.stringify(db);
+    if (usePostgres) {
+      await pgPool.query(
+        "INSERT INTO app_state (id, data) VALUES ($1, $2::jsonb) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data",
+        [APP_STATE_DB_ID, serialized]
+      );
+    } else {
       const tempFile = `${dataFile}.tmp`;
-      await fs.promises.writeFile(tempFile, JSON.stringify(db));
+      await fs.promises.writeFile(tempFile, serialized);
       await fs.promises.rename(tempFile, dataFile);
-    } while (saveQueued);
-  } catch (error) {
+    }
+  }).catch(error => {
+    dbSavePending = false;
     console.error("Veritabanı yazma hatası:", error);
-  } finally {
-    saveInFlight = false;
-  }
+  });
+  return dbSavePromise;
 }
 
 function saveDb() {
-  void flushDb();
+  return flushDb();
+}
+
+async function initStorage() {
+  if (!usePostgres) {
+    db = readLocalSeedData();
+    loadLocalSessions();
+    console.log(`Depolama modu: Yerel data.json (${db.users.length} kullanıcı, ${db.photos.length} görsel)`);
+    return;
+  }
+
+  await pgPool.query(
+    "CREATE TABLE IF NOT EXISTS app_state (id INT PRIMARY KEY, data JSONB NOT NULL)"
+  );
+
+  const result = await pgPool.query(
+    "SELECT id, data FROM app_state WHERE id IN ($1, $2)",
+    [APP_STATE_DB_ID, APP_STATE_SESSIONS_ID]
+  );
+  const rowsById = new Map(result.rows.map(row => [Number(row.id), row.data]));
+
+  const existingDb = rowsById.get(APP_STATE_DB_ID);
+  if (existingDb && typeof existingDb === "object") {
+    db = normalizeDb(existingDb);
+    console.log(`Depolama modu: PostgreSQL (${db.users.length} kullanıcı, ${db.photos.length} görsel)`);
+  } else {
+    const seedDb = readLocalSeedData();
+    const insertResult = await pgPool.query(
+      "INSERT INTO app_state (id, data) VALUES ($1, $2::jsonb) ON CONFLICT (id) DO NOTHING RETURNING data",
+      [APP_STATE_DB_ID, JSON.stringify(seedDb)]
+    );
+    if (insertResult.rows.length > 0) {
+      db = seedDb;
+      console.log(`Depolama modu: PostgreSQL (data.json başlangıç verisi aktarıldı: ${db.users.length} kullanıcı, ${db.photos.length} görsel)`);
+    } else {
+      const fresh = await pgPool.query("SELECT data FROM app_state WHERE id = $1", [APP_STATE_DB_ID]);
+      db = normalizeDb(fresh.rows[0]?.data || seedDb);
+      console.log(`Depolama modu: PostgreSQL (${db.users.length} kullanıcı, ${db.photos.length} görsel)`);
+    }
+  }
+
+  const existingSessions = rowsById.get(APP_STATE_SESSIONS_ID);
+  if (existingSessions && typeof existingSessions === "object") {
+    applySessionsData(existingSessions);
+  } else {
+    const emptySessions = { users: [], admins: [] };
+    await pgPool.query(
+      "INSERT INTO app_state (id, data) VALUES ($1, $2::jsonb) ON CONFLICT (id) DO NOTHING",
+      [APP_STATE_SESSIONS_ID, JSON.stringify(emptySessions)]
+    );
+  }
 }
 
 const ALLOWED_CATEGORIES = ["Doğa", "Plaj", "Şehir", "Portre", "Mimari", "Seyahat"];
@@ -455,7 +574,7 @@ function sendCachedMedia(request, response, entry, cacheControl) {
   response.end(entry.buffer);
 }
 
-function revokeUserSessions(userId) {
+async function revokeUserSessions(userId) {
   let changed = false;
   for (const [token, sessionUserId] of userSessions.entries()) {
     if (sessionUserId === userId) {
@@ -463,7 +582,7 @@ function revokeUserSessions(userId) {
       changed = true;
     }
   }
-  if (changed) saveSessions();
+  if (changed) await saveSessions();
 }
 
 function id(prefix) {
@@ -696,7 +815,7 @@ function getVisibleConversationMessages(userId, peerId) {
     .sort((a, b) => a.createdAt - b.createdAt);
 }
 
-function deleteConversationForUser(userId, peerId) {
+async function deleteConversationForUser(userId, peerId) {
   let changed = false;
   db.messages.forEach(message => {
     const inConversation =
@@ -724,7 +843,7 @@ function deleteConversationForUser(userId, peerId) {
   const permanentlyDeletedCount = beforeCount - db.messages.length;
 
   if (changed || permanentlyDeletedCount > 0) {
-    saveDb();
+    await saveDb();
   }
   return { changed, permanentlyDeletedCount };
 }
@@ -904,7 +1023,7 @@ async function handleApi(request, response, url) {
         updated = true;
       }
     });
-    if (updated) saveDb();
+    if (updated) await saveDb();
     return sendJson(response, 200, {
       ok: true,
       unreadNotifications: getUnreadNotificationCount(user.id)
@@ -915,7 +1034,7 @@ async function handleApi(request, response, url) {
     if (!user) return sendJson(response, 401, { error: "Giriş yapmanız gerekiyor." });
     const before = db.notifications.length;
     db.notifications = db.notifications.filter(item => item.userId !== user.id);
-    if (db.notifications.length !== before) saveDb();
+    if (db.notifications.length !== before) await saveDb();
     return sendJson(response, 200, { ok: true, unreadNotifications: 0 });
   }
   const notifDeleteMatch = url.match(/^\/api\/notifications\/([^/]+)$/);
@@ -925,7 +1044,7 @@ async function handleApi(request, response, url) {
     const targetId = decodeURIComponent(notifDeleteMatch[1]);
     const before = db.notifications.length;
     db.notifications = db.notifications.filter(item => !(item.id === targetId && item.userId === user.id));
-    if (db.notifications.length !== before) saveDb();
+    if (db.notifications.length !== before) await saveDb();
     return sendJson(response, 200, {
       ok: true,
       unreadNotifications: getUnreadNotificationCount(user.id)
@@ -943,7 +1062,7 @@ async function handleApi(request, response, url) {
     const nextState = typeof body.enabled === "boolean" ? body.enabled : !isAutoApproveEnabled();
     db.settings = db.settings && typeof db.settings === "object" ? db.settings : {};
     db.settings.autoApprove = nextState;
-    saveDb();
+    await saveDb();
     return sendJson(response, 200, { ok: true, autoApprove: db.settings.autoApprove });
   }
   if (url === "/api/photos" && request.method === "GET") {
@@ -1005,7 +1124,7 @@ async function handleApi(request, response, url) {
       createdAt: Date.now()
     });
     ensureWelcomeMessage(newUserId);
-    saveDb();
+    await saveDb();
     return sendJson(response, 201, {
       message: autoApproved ? "Kayıt tamamlandı, giriş yapabilirsiniz." : "Kayıt başvurunuz alındı.",
       approved: autoApproved
@@ -1019,7 +1138,7 @@ async function handleApi(request, response, url) {
       if (password !== (process.env.ADMIN_PASSWORD || "admin123")) return sendJson(response, 401, { error: "Giriş bilgileri hatalı." });
       const token = crypto.randomBytes(24).toString("hex");
       adminSessions.set(token, true);
-      saveSessions();
+      await saveSessions();
       setCookie(response, "pixel_admin", token);
       return sendJson(response, 200, { admin: true });
     }
@@ -1035,7 +1154,7 @@ async function handleApi(request, response, url) {
     if (user.status === "rejected") return sendJson(response, 403, { error: "Bu kayıt reddedildi." });
     const token = crypto.randomBytes(24).toString("hex");
     userSessions.set(token, user.id);
-    saveSessions();
+    await saveSessions();
     setCookie(response, "pixel_session", token);
     return sendJson(response, 200, {
       user: publicUser(user, true),
@@ -1047,7 +1166,7 @@ async function handleApi(request, response, url) {
     const token = getCookie(request, "pixel_session");
     if (token) {
       userSessions.delete(token);
-      saveSessions();
+      await saveSessions();
     }
     clearCookie(response, "pixel_session");
     return sendJson(response, 200, { ok: true });
@@ -1172,7 +1291,7 @@ async function handleApi(request, response, url) {
     if (oldAvatar && oldAvatar !== user.avatar) removeUnreferencedUpload(oldAvatar);
     if (oldBanner && oldBanner !== user.banner) removeUnreferencedUpload(oldBanner);
     trimmedHistory.forEach(removeUnreferencedUpload);
-    saveDb();
+    await saveDb();
     return sendJson(response, 200, { user: publicUser(user, true) });
   }
   if (url === "/api/profile/history" && request.method === "DELETE") {
@@ -1192,7 +1311,7 @@ async function handleApi(request, response, url) {
     const [removed] = list.splice(index, 1);
     user[key] = list;
     removeUnreferencedUpload(removed);
-    saveDb();
+    await saveDb();
     return sendJson(response, 200, { user: publicUser(user, true) });
   }
   if (url === "/api/account" && request.method === "PUT") {
@@ -1215,7 +1334,7 @@ async function handleApi(request, response, url) {
       if (body.password.length < 6) return sendJson(response, 400, { error: "Yeni şifre en az 6 karakter olmalı." });
       Object.assign(user, hashPassword(body.password));
     }
-    saveDb();
+    await saveDb();
     return sendJson(response, 200, { user: publicUser(user, true) });
   }
   if (url === "/api/account" && request.method === "DELETE") {
@@ -1244,8 +1363,8 @@ async function handleApi(request, response, url) {
       item.following = (item.following || []).filter(id => id !== user.id);
     });
     candidateUploads.forEach(removeUnreferencedUpload);
-    revokeUserSessions(user.id);
-    saveDb();
+    await revokeUserSessions(user.id);
+    await saveDb();
     clearCookie(response, "pixel_session");
     return sendJson(response, 200, { deleted: true });
   }
@@ -1261,7 +1380,7 @@ async function handleApi(request, response, url) {
     const following = target.followers.includes(viewer.id);
     target.followers = following ? target.followers.filter(id => id !== viewer.id) : [...target.followers, viewer.id];
     viewer.following = following ? viewer.following.filter(id => id !== target.id) : [...viewer.following, target.id];
-    saveDb();
+    await saveDb();
     const activeFollowerCount = target.followers.filter(fid => db.users.some(u => u.id === fid && u.status === "approved" && !u.blocked)).length;
     return sendJson(response, 200, { following: !following, followerCount: activeFollowerCount });
   }
@@ -1296,7 +1415,7 @@ async function handleApi(request, response, url) {
     if (!user) return sendJson(response, 401, { error: "Giriş yapmanız gerekiyor." });
     const peerId = decodeURIComponent(deleteConvMatch[1]).trim();
     if (!peerId) return sendJson(response, 400, { error: "Geçersiz sohbet." });
-    const { permanentlyDeletedCount } = deleteConversationForUser(user.id, peerId);
+    const { permanentlyDeletedCount } = await deleteConversationForUser(user.id, peerId);
     return sendJson(response, 200, {
       ok: true,
       permanentlyDeleted: permanentlyDeletedCount > 0,
@@ -1321,7 +1440,7 @@ async function handleApi(request, response, url) {
         updated = true;
       }
     });
-    if (updated) saveDb();
+    if (updated) await saveDb();
     return sendJson(response, 200, {
       unreadMessages: getUnreadMessageCount(user.id),
       unreadNotifications: getUnreadNotificationCount(user.id)
@@ -1347,7 +1466,7 @@ async function handleApi(request, response, url) {
         preview: text.slice(0, 120)
       });
     }
-    saveDb();
+    await saveDb();
     return sendJson(response, 201, { sent: true });
   }
   if (url === "/api/users/search" && request.method === "GET") {
@@ -1575,7 +1694,7 @@ async function handleApi(request, response, url) {
       newPhoto.followersNotified = true;
     }
     db.photos.push(newPhoto);
-    saveDb();
+    await saveDb();
     return sendJson(response, 201, {
       message: autoApproved ? "Görsel otomatik olarak onaylandı ve yayınlandı." : "Görsel admin onayına gönderildi.",
       approved: autoApproved,
@@ -1601,7 +1720,7 @@ async function handleApi(request, response, url) {
         photoTitle: photo.title
       });
     }
-    saveDb();
+    await saveDb();
     return sendJson(response, 200, { liked: photo.likes.includes(actor.id), likeCount: photo.likes.length });
   }
   const photoSave = url.match(/^\/api\/photos\/([^/]+)\/save$/);
@@ -1612,7 +1731,7 @@ async function handleApi(request, response, url) {
     if (!photo) return sendJson(response, 404, { error: "Görsel bulunamadı." });
     const savedBy = Array.isArray(photo.savedBy) ? photo.savedBy : [];
     photo.savedBy = savedBy.includes(actor.id) ? savedBy.filter(itemId => itemId !== actor.id) : [...savedBy, actor.id];
-    saveDb();
+    await saveDb();
     return sendJson(response, 200, { saved: photo.savedBy.includes(actor.id) });
   }
   const photoComment = url.match(/^\/api\/photos\/([^/]+)\/comments$/);
@@ -1674,7 +1793,7 @@ async function handleApi(request, response, url) {
       }
       newComment.notified = true;
     }
-    saveDb();
+    await saveDb();
     return sendJson(response, 201, {
       comments: photo.comments.filter(comment => comment.status === "approved").map(comment => publicComment(comment)),
       pending: commentStatus === "pending"
@@ -1699,7 +1818,7 @@ async function handleApi(request, response, url) {
       reason: String(body.reason || "Belirtilmedi").slice(0, 300),
       createdAt: Date.now()
     });
-    saveDb();
+    await saveDb();
     return sendJson(response, 201, { reported: true });
   }
   const photoReport = url.match(/^\/api\/photos\/([^/]+)\/report$/);
@@ -1711,7 +1830,7 @@ async function handleApi(request, response, url) {
     const body = await readJson(request);
     if (!Array.isArray(photo.reports)) photo.reports = [];
     photo.reports.push({ id: id("report"), userId: actor.id, reason: String(body.reason || "Belirtilmedi").slice(0, 300), createdAt: Date.now() });
-    saveDb();
+    await saveDb();
     return sendJson(response, 201, { reported: true });
   }
   const profileReport = url.match(/^\/api\/users\/([^/]+)\/report$/);
@@ -1723,7 +1842,7 @@ async function handleApi(request, response, url) {
     if (!target || target.id === reporter.id) return sendJson(response, 404, { error: "Profil bulunamadı." });
     const body = await readJson(request);
     db.profileReports.push({ id:id("profile-report"), userId:target.id, reporterId:reporter.id, reason:String(body.reason || "Belirtilmedi").slice(0,300), status:"pending", createdAt:Date.now() });
-    saveDb();
+    await saveDb();
     return sendJson(response, 201, { reported:true });
   }
   const photoUpdate = url.match(/^\/api\/photos\/([^/]+)$/);
@@ -1742,7 +1861,7 @@ async function handleApi(request, response, url) {
     photo.title = title;
     photo.category = category;
     photo.description = description;
-    saveDb();
+    await saveDb();
     return sendJson(response, 200, {
       photo: {
         ...publicPhoto(photo),
@@ -1760,7 +1879,7 @@ async function handleApi(request, response, url) {
     if (!photo || photo.ownerId !== user.id) return sendJson(response, 403, { error: "Bu işlem için yetkiniz yok." });
     const body = await readJson(request);
     photo.profileVisible = body.visible !== false;
-    saveDb();
+    await saveDb();
     return sendJson(response, 200, { visible: photo.profileVisible });
   }
   const photoPublish = url.match(/^\/api\/photos\/([^/]+)\/publish$/);
@@ -1774,14 +1893,14 @@ async function handleApi(request, response, url) {
     }
     const body = await readJson(request);
     photo.status = body.published ? "approved" : "removed";
-    saveDb();
+    await saveDb();
     return sendJson(response, 200, { status: photo.status, published: photo.status === "approved" });
   }
   if (url === "/api/admin/logout" && request.method === "POST") {
     const token = getCookie(request, "pixel_admin");
     if (token) {
       adminSessions.delete(token);
-      saveSessions();
+      await saveSessions();
     }
     clearCookie(response, "pixel_admin");
     return sendJson(response, 200, { ok: true });
@@ -1861,7 +1980,7 @@ async function handleApi(request, response, url) {
     if (!isAdmin(request)) return sendJson(response, 401, { error: "Admin oturumu gerekli." });
     const userId = decodeURIComponent(deleteAdminConvMatch[1]).trim();
     if (!userId) return sendJson(response, 400, { error: "Geçersiz sohbet." });
-    const { permanentlyDeletedCount } = deleteConversationForUser("admin", userId);
+    const { permanentlyDeletedCount } = await deleteConversationForUser("admin", userId);
     return sendJson(response, 200, {
       ok: true,
       permanentlyDeleted: permanentlyDeletedCount > 0,
@@ -1879,7 +1998,7 @@ async function handleApi(request, response, url) {
         updated = true;
       }
     });
-    if (updated) saveDb();
+    if (updated) await saveDb();
     return sendJson(response, 200, { unreadAdminMessages: getUnreadMessageCount("admin") });
   }
   if (url === "/api/admin/messages" && request.method === "POST") {
@@ -1904,7 +2023,7 @@ async function handleApi(request, response, url) {
       actorId: "admin",
       preview: text.slice(0, 120)
     });
-    saveDb();
+    await saveDb();
     return sendJson(response, 201, { sent: true });
   }
   const userAction = url.match(/^\/api\/admin\/users\/([^/]+)\/(approve|reject)$/);
@@ -1914,7 +2033,7 @@ async function handleApi(request, response, url) {
     if (!user) return sendJson(response, 404, { error: "Kullanıcı bulunamadı." });
     user.status = userAction[2] === "approve" ? "approved" : "rejected";
     if (user.status === "approved") ensureWelcomeMessage(user.id);
-    saveDb();
+    await saveDb();
     return sendJson(response, 200, { ok: true });
   }
   const userBan = url.match(/^\/api\/admin\/users\/([^/]+)\/(block|unblock)$/);
@@ -1923,8 +2042,8 @@ async function handleApi(request, response, url) {
     const user = db.users.find(item => item.id === userBan[1]);
     if (!user) return sendJson(response, 404, { error: "Kullanıcı bulunamadı." });
     user.blocked = userBan[2] === "block";
-    if (user.blocked) revokeUserSessions(user.id);
-    saveDb();
+    if (user.blocked) await revokeUserSessions(user.id);
+    await saveDb();
     return sendJson(response, 200, { blocked:user.blocked });
   }
   const photoCategoryUpdate = url.match(/^\/api\/admin\/photos\/([^/]+)\/category$/);
@@ -1936,7 +2055,7 @@ async function handleApi(request, response, url) {
     const category = String(body.category || "").trim();
     if (!isValidCategory(category)) return sendJson(response, 400, { error: "Geçersiz kategori seçimi." });
     photo.category = category;
-    saveDb();
+    await saveDb();
     return sendJson(response, 200, {
       ok: true,
       category: photo.category,
@@ -1968,7 +2087,7 @@ async function handleApi(request, response, url) {
         photo.followersNotified = true;
       }
     }
-    saveDb();
+    await saveDb();
     return sendJson(response, 200, { ok: true, status: photo.status });
   }
   const photoRemove = url.match(/^\/api\/admin\/photos\/([^/]+)\/remove$/);
@@ -1979,7 +2098,7 @@ async function handleApi(request, response, url) {
     photo.status = "removed";
     photo.adminRemoved = true;
     photo.reports = [];
-    saveDb();
+    await saveDb();
     return sendJson(response, 200, { ok: true });
   }
   const commentAction = url.match(/^\/api\/admin\/comments\/([^/]+)\/(approve|reject|remove|resolve-reports)$/);
@@ -2042,7 +2161,7 @@ async function handleApi(request, response, url) {
         found.comment.notified = true;
       }
     }
-    saveDb();
+    await saveDb();
     return sendJson(response, 200, { ok: true });
   }
   const photoReportAction = url.match(/^\/api\/admin\/photo-reports\/([^/]+)\/(resolve|remove)$/);
@@ -2056,7 +2175,7 @@ async function handleApi(request, response, url) {
       photo.reports = [];
     }
     else photo.reports = [];
-    saveDb();
+    await saveDb();
     return sendJson(response, 200, { ok:true });
   }
   const profileReportAction = url.match(/^\/api\/admin\/profile-reports\/([^/]+)\/(resolve|block)$/);
@@ -2068,11 +2187,11 @@ async function handleApi(request, response, url) {
       const user = db.users.find(item => item.id === report.userId);
       if (user) {
         user.blocked = true;
-        revokeUserSessions(user.id);
+        await revokeUserSessions(user.id);
       }
     }
     db.profileReports = db.profileReports.filter(item => item.id !== report.id);
-    saveDb();
+    await saveDb();
     return sendJson(response, 200, { ok:true });
   }
   return sendJson(response, 404, { error: "API uç noktası bulunamadı." });
@@ -2142,6 +2261,36 @@ const server = http.createServer(async (request, response) => {
   }
 });
 
-server.listen(port, "0.0.0.0", () => {
-  console.log(`Pixel Stock çalışıyor: http://0.0.0.0:${port}`);
-});
+async function startServer() {
+  try {
+    await initStorage();
+    server.listen(port, "0.0.0.0", () => {
+      console.log(`Pixel Stock çalışıyor: http://0.0.0.0:${port}`);
+    });
+  } catch (error) {
+    console.error("Sunucu başlatılamadı (veritabanı hatası):", error);
+    process.exit(1);
+  }
+}
+
+let shuttingDown = false;
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`${signal} alındı, bekleyen kayıtlar tamamlanıyor...`);
+  try {
+    await Promise.all([dbSavePromise, sessionsSavePromise]);
+  } catch {}
+  server.close(() => {
+    if (pgPool) {
+      pgPool.end().catch(() => {}).finally(() => process.exit(0));
+    } else {
+      process.exit(0);
+    }
+  });
+}
+
+process.on("SIGTERM", () => { void shutdown("SIGTERM"); });
+process.on("SIGINT", () => { void shutdown("SIGINT"); });
+
+startServer();
