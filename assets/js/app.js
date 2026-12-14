@@ -13,7 +13,6 @@ let selectedBanner = "";
 let selectedAvatarOriginal = "";
 let selectedBannerOriginal = "";
 let uploadImageData = "";
-let uploadThumbnailData = "";
 const grid = document.querySelector("#galleryGrid");
 const toast = document.querySelector("#toast");
 
@@ -102,7 +101,7 @@ function renderGallery() {
   if (galleryMode === "new") items = items.slice(0, 50);
   grid.innerHTML = items.length ? items.map(photo => `
     <article class="card" data-id="${photo.id}" tabindex="0">
-      <img src="${photo.image}" alt="${escapeHtml(photo.title)}" loading="lazy" decoding="async" />
+      <img src="${escapeHtml(photo.thumbUrl || photo.image)}" alt="${escapeHtml(photo.title)}" loading="lazy" decoding="async" />
       <div class="card-overlay">
         <div class="card-meta"><p>${escapeHtml(photo.category)}</p><h3>${escapeHtml(photo.title)}</h3><time>${formatDate(photo.createdAt)}</time>${renderCardAuthor(photo)}</div>
         <button class="favorite ${photo.liked ? "selected" : ""}" type="button" aria-label="Favorilere ekle" aria-pressed="${Boolean(photo.liked)}">
@@ -711,7 +710,6 @@ if (imageInput) {
     image.onerror = () => {
       URL.revokeObjectURL(objectUrl);
       uploadImageData = "";
-      uploadThumbnailData = "";
       imageInput.value = "";
       preview.removeAttribute("src");
       dropzone.classList.remove("has-image");
@@ -724,17 +722,9 @@ if (imageInput) {
       canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
       canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
       canvas.getContext("2d", { alpha: false }).drawImage(image, 0, 0, canvas.width, canvas.height);
-      uploadImageData = canvas.toDataURL("image/jpeg", 0.82);
+      uploadImageData = canvas.toDataURL("image/jpeg", 0.85);
 
-      const thumbMax = 480;
-      const thumbScale = Math.min(1, thumbMax / Math.max(image.naturalWidth, image.naturalHeight));
-      const thumbCanvas = document.createElement("canvas");
-      thumbCanvas.width = Math.max(1, Math.round(image.naturalWidth * thumbScale));
-      thumbCanvas.height = Math.max(1, Math.round(image.naturalHeight * thumbScale));
-      thumbCanvas.getContext("2d", { alpha: false }).drawImage(image, 0, 0, thumbCanvas.width, thumbCanvas.height);
-      uploadThumbnailData = thumbCanvas.toDataURL("image/jpeg", 0.65);
-
-      preview.src = uploadThumbnailData || uploadImageData;
+      preview.src = uploadImageData;
       preview.decoding = "async";
       dropzone.classList.add("has-image");
       URL.revokeObjectURL(objectUrl);
@@ -763,7 +753,6 @@ document.querySelector("#uploadForm")?.addEventListener("submit", async event =>
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         image: uploadImageData,
-        thumbnail: uploadThumbnailData,
         title: form.elements.title.value,
         category: form.elements.category.value,
         description: form.elements.description.value
@@ -771,7 +760,6 @@ document.querySelector("#uploadForm")?.addEventListener("submit", async event =>
     });
     form.reset();
     uploadImageData = "";
-    uploadThumbnailData = "";
     imageInput.value = "";
     preview.removeAttribute("src");
     dropzone.classList.remove("has-image");

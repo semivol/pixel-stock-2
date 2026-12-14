@@ -20,13 +20,50 @@ const UPLOADS_URL_PREFIX = "/assets/uploads/";
 const dataFile = path.join(publicDir, "data.json");
 const sessionsFile = path.join(publicDir, "sessions.json");
 
+function isProfileAssetUrl(value) {
+  if (typeof value !== "string" || !value) return false;
+  const lower = value.toLowerCase();
+  return (
+    lower.includes("/avatars/") ||
+    lower.includes("/banners/") ||
+    /(?:^|\/)(?:avatar|banner)[-_]/.test(lower)
+  );
+}
+
+function canonicalPhotoKey(value) {
+  if (typeof value !== "string" || !value.trim()) return "";
+  const trimmed = value.trim();
+  const publicId = extractCloudinaryPublicId(trimmed);
+  if (publicId) return `cloudinary:${publicId.toLowerCase()}`;
+  return trimmed.toLowerCase();
+}
+
+function dedupePhotosList(photos) {
+  const seenIds = new Set();
+  const seenImages = new Set();
+  const result = [];
+  for (const photo of Array.isArray(photos) ? photos : []) {
+    if (!photo || typeof photo !== "object") continue;
+    if (isProfileAssetUrl(photo.image)) continue;
+    const photoId = typeof photo.id === "string" ? photo.id.trim() : "";
+    if (!photoId || seenIds.has(photoId)) continue;
+    const imageKey = canonicalPhotoKey(photo.image);
+    if (imageKey && seenImages.has(imageKey)) continue;
+    seenIds.add(photoId);
+    if (imageKey) seenImages.add(imageKey);
+    result.push(photo);
+  }
+  return result;
+}
+
 let db = fs.existsSync(dataFile)
   ? JSON.parse(fs.readFileSync(dataFile, "utf8"))
   : { users: [], photos: [] };
-db.photos = db.photos || [];
+db.photos = dedupePhotosList(db.photos || []);
 db.users = db.users || [];
 db.photos.forEach(photo => {
   if (!["approved", "pending", "rejected", "removed"].includes(photo.status)) photo.status = "pending";
+  if ("thumbnail" in photo) delete photo.thumbnail;
   photo.likes = Array.isArray(photo.likes) ? photo.likes : [];
   photo.savedBy = Array.isArray(photo.savedBy) ? photo.savedBy : [];
   photo.comments = Array.isArray(photo.comments) ? photo.comments : [];
@@ -186,7 +223,12 @@ function buildCloudinaryThumbUrl(url) {
   const marker = "/image/upload/";
   const idx = url.indexOf(marker);
   if (idx === -1) return url;
-  return `${url.slice(0, idx + marker.length)}c_limit,w_480,q_auto,f_auto/${url.slice(idx + marker.length)}`;
+  const prefix = url.slice(0, idx + marker.length);
+  const rest = url.slice(idx + marker.length);
+  if (/^(?:[a-z]{1,3}_[^/]+,)*[a-z]{1,3}_[^/]+\//i.test(rest)) {
+    return url;
+  }
+  return `${prefix}w_600,c_limit,q_auto,f_auto/${rest}`;
 }
 
 function extractCloudinaryPublicId(url) {
@@ -226,10 +268,7 @@ const photoUploadMiddleware = multer({
       cb(new Error("Geçerli bir görsel seçin (PNG, JPG, WEBP veya GIF)."));
     }
   }
-}).fields([
-  { name: "image", maxCount: 1 },
-  { name: "thumbnail", maxCount: 1 }
-]);
+}).single("image");
 
 function runMulter(middleware, request, response) {
   return new Promise((resolve, reject) => {
@@ -532,35 +571,33 @@ function publicComment(comment, usersById = null) {
 }
 
 function getPhotoImageUrl(photo) {
-  if (!photo) return "";
+  if (!photo || !photo.image) return "";
   if (isRemoteImageUrl(photo.image)) return photo.image;
   return `/api/photos/${encodeURIComponent(photo.id)}/image?size=full`;
 }
 
 function getPhotoThumbUrl(photo) {
-  if (!photo) return "";
-  if (isRemoteImageUrl(photo.thumbnail)) return photo.thumbnail;
+  if (!photo || !photo.image) return "";
   if (isCloudinaryUrl(photo.image)) return buildCloudinaryThumbUrl(photo.image);
   if (isRemoteImageUrl(photo.image)) return photo.image;
-  const hasThumbnail = Boolean(photo.thumbnail);
-  return `/api/photos/${encodeURIComponent(photo.id)}/image?size=thumb${hasThumbnail ? "&t=1" : ""}`;
+  return `/api/photos/${encodeURIComponent(photo.id)}/image?size=thumb`;
 }
 
 function publicPhoto(photo, usersById = null) {
-  const hasThumbnail = Boolean(photo.thumbnail) || isRemoteImageUrl(photo.image);
   const thumbUrl = getPhotoThumbUrl(photo);
   const imageUrl = getPhotoImageUrl(photo);
   const owner = usersById ? usersById.get(photo.ownerId) : db.users.find(user => user.id === photo.ownerId);
   const ownerUsername = owner?.username || "";
+  const safeTitle = String(photo.title || "").trim() || "Adsız Görsel";
   return {
     id: photo.id,
-    title: photo.title,
+    title: safeTitle,
     category: photo.category,
     description: photo.description || "",
     image: thumbUrl,
     thumbUrl,
     imageUrl,
-    hasThumbnail,
+    hasThumbnail: true,
     height: photo.height,
     status: photo.status,
     ownerId: photo.ownerId,
@@ -572,7 +609,7 @@ function publicPhoto(photo, usersById = null) {
           .filter(comment => comment.status === "approved")
           .map(comment => publicComment(comment, usersById))
       : [],
-    ownerName: owner?.name || "Sistem",
+    ownerName: owner?.name || ownerUsername || "Pixel Stock",
     ownerUsername,
     ownerAvatar: getUserAvatarUrl(owner),
     ownerProfileUrl: ownerUsername ? `/profile.html?u=${encodeURIComponent(ownerUsername)}` : ""
@@ -862,55 +899,29 @@ async function handleApi(request, response, url) {
     return sendJson(response, 200, { admin: isAdmin(request) });
   }
   if (url === "/api/photos" && request.method === "GET") {
-    if (!isCloudinaryConfigured()) {
-      return sendJson(response, 500, { error: "Cloudinary ortam değişkenleri (CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET) tanımlı değil." });
-    }
-    try {
-      const result = await cloudinary.api.resources({
-        type: "upload",
-        resource_type: "image",
-        max_results: 100
-      });
-      const resources = Array.isArray(result?.resources) ? result.resources : [];
-      const photos = resources
-        .map(resource => {
-          const secureUrl = resource.secure_url || resource.url || "";
-          const publicId = resource.public_id || "";
-          const thumbUrl = buildCloudinaryThumbUrl(secureUrl) || secureUrl;
-          const createdAt = resource.created_at ? (Date.parse(resource.created_at) || Date.now()) : Date.now();
-          const title = String(resource.display_name || publicId.split("/").pop() || "Adsız Görsel").trim() || "Adsız Görsel";
-          return {
-            id: publicId,
-            url: secureUrl,
-            title,
-            category: "Doğa",
-            description: "",
-            image: secureUrl,
-            thumbUrl,
-            imageUrl: secureUrl,
-            hasThumbnail: true,
-            height: Number(resource.height) || 620,
-            width: Number(resource.width) || 0,
-            status: "approved",
-            ownerId: "",
-            createdAt,
-            profileVisible: true,
-            likeCount: 0,
-            comments: [],
-            ownerName: "Pixel Stock",
-            ownerUsername: "",
-            ownerAvatar: "",
-            ownerProfileUrl: "",
-            liked: false,
-            saved: false
-          };
-        })
-        .sort((a, b) => b.createdAt - a.createdAt);
-      return sendJson(response, 200, photos);
-    } catch (err) {
-      console.error("Cloudinary fotoğraf listesi hatası:", err);
-      return sendJson(response, 502, { error: "Fotoğraflar Cloudinary'den alınamadı." });
-    }
+    const viewer = getUser(request);
+    const queryIndex = request.url.indexOf("?");
+    const search = queryIndex >= 0 ? new URLSearchParams(request.url.slice(queryIndex)) : null;
+    const requestedLimit = Number(search?.get("limit"));
+    const limit = Number.isInteger(requestedLimit) && requestedLimit > 0
+      ? Math.min(requestedLimit, 200)
+      : 100;
+    const usersById = new Map(db.users.map(user => [user.id, user]));
+    const approvedPhotos = dedupePhotosList(
+      db.photos.filter(photo =>
+        photo.status === "approved" &&
+        hasStoredImage(photo.image) &&
+        !isProfileAssetUrl(photo.image)
+      )
+    )
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+      .slice(0, limit)
+      .map(photo => ({
+        ...publicPhoto(photo, usersById),
+        liked: Boolean(viewer && Array.isArray(photo.likes) && photo.likes.includes(viewer.id)),
+        saved: Boolean(viewer && Array.isArray(photo.savedBy) && photo.savedBy.includes(viewer.id))
+      }));
+    return sendJson(response, 200, approvedPhotos);
   }
   if (url === "/api/auth/signup" && request.method === "POST") {
     const body = await readJson(request);
@@ -1414,24 +1425,23 @@ async function handleApi(request, response, url) {
     const queryIndex = request.url.indexOf("?");
     const search = queryIndex >= 0 ? new URLSearchParams(request.url.slice(queryIndex)) : null;
     const size = search?.get("size") === "full" ? "full" : "thumb";
-    const useThumb = size === "thumb" && hasStoredImage(photo.thumbnail);
-    const mediaSource = useThumb ? photo.thumbnail : photo.image;
+    const mediaSource = photo.image;
     if (isRemoteImageUrl(mediaSource)) {
-      const redirectUrl = size === "thumb" && !useThumb && isCloudinaryUrl(mediaSource)
+      const redirectUrl = size === "thumb" && isCloudinaryUrl(mediaSource)
         ? buildCloudinaryThumbUrl(mediaSource)
         : mediaSource;
       response.writeHead(302, { Location: redirectUrl, "Cache-Control": "public, max-age=3600" });
       response.end();
       return;
     }
-    const cacheKey = `photo:${photo.id}:${useThumb ? "thumb" : "full"}`;
+    const cacheKey = `photo:${photo.id}:full`;
     const entry = getCachedMedia(cacheKey, mediaSource);
     if (!entry) return sendJson(response, 404, { error: "Görsel verisi bulunamadı." });
     const cacheControl = photo.status === "approved" ? "public, max-age=86400" : "private, max-age=86400, must-revalidate";
     sendCachedMedia(request, response, entry, cacheControl);
     return;
   }
-  if (url === "/api/photos" && request.method === "POST") {
+  if ((url === "/api/photos" || url === "/api/upload") && request.method === "POST") {
     const user = getUser(request);
     if (!user) return sendJson(response, 401, { error: "Oturum açmanız gerekiyor." });
     if (!isCloudinaryConfigured()) {
@@ -1440,7 +1450,6 @@ async function handleApi(request, response, url) {
     const contentType = String(request.headers["content-type"] || "").toLowerCase();
     const photoId = id("photo");
     let imageUrl = "";
-    let thumbnailUrl = "";
     let title = "";
     let category = "Doğa";
     let description = "";
@@ -1451,16 +1460,14 @@ async function handleApi(request, response, url) {
       } catch (err) {
         return sendJson(response, 400, { error: err.message || "Görsel yüklenemedi." });
       }
-      const imageFile = request.files?.image?.[0];
-      const thumbFile = request.files?.thumbnail?.[0];
+      const imageFile = request.file;
       imageUrl = imageFile?.secure_url || imageFile?.path || "";
       if (!imageUrl) {
         return sendJson(response, 400, { error: "Geçerli bir görsel seçin (PNG, JPG, WEBP veya GIF)." });
       }
-      thumbnailUrl = thumbFile?.secure_url || thumbFile?.path || buildCloudinaryThumbUrl(imageUrl);
       const body = request.body || {};
       title = String(body.title || "").trim().slice(0, 100) || "Adsız Görsel";
-      category = String(body.category || "Doğa").trim().slice(0, 40) || "Doğa";
+      category = isValidCategory(body.category) ? body.category.trim() : "Doğa";
       description = String(body.description || "").slice(0, 500);
     } else {
       const body = await readJson(request);
@@ -1470,16 +1477,20 @@ async function handleApi(request, response, url) {
       try {
         imageUrl = await uploadDataUrlToCloudinary(body.image, {
           folder: "pixel-stock",
-          publicId: `${photoId}-full`
+          publicId: photoId
         });
-        thumbnailUrl = buildCloudinaryThumbUrl(imageUrl);
       } catch (err) {
         console.error("Cloudinary görsel yükleme hatası:", err);
         return sendJson(response, 502, { error: "Görsel Cloudinary'ye yüklenemedi." });
       }
       title = String(body.title || "").trim().slice(0, 100) || "Adsız Görsel";
-      category = String(body.category || "Doğa").trim().slice(0, 40) || "Doğa";
+      category = isValidCategory(body.category) ? body.category.trim() : "Doğa";
       description = String(body.description || "").slice(0, 500);
+    }
+
+    const imageKey = canonicalPhotoKey(imageUrl);
+    if (imageKey && db.photos.some(item => canonicalPhotoKey(item.image) === imageKey)) {
+      return sendJson(response, 409, { error: "Bu görsel zaten yüklenmiş." });
     }
 
     const newPhoto = {
@@ -1488,7 +1499,6 @@ async function handleApi(request, response, url) {
       category,
       description,
       image: imageUrl,
-      thumbnail: thumbnailUrl,
       height: 620,
       status: "pending",
       ownerId: user.id,
@@ -1835,35 +1845,6 @@ async function handleApi(request, response, url) {
     if (user.blocked) revokeUserSessions(user.id);
     saveDb();
     return sendJson(response, 200, { blocked:user.blocked });
-  }
-  const photoThumbUpdate = url.match(/^\/api\/admin\/photos\/([^/]+)\/thumbnail$/);
-  if (photoThumbUpdate && request.method === "POST") {
-    if (!isAdmin(request)) return sendJson(response, 401, { error: "Admin oturumu gerekli." });
-    const photo = db.photos.find(item => item.id === decodeURIComponent(photoThumbUpdate[1]));
-    if (!photo) return sendJson(response, 404, { error: "Görsel bulunamadı." });
-    const body = await readJson(request);
-    if (!isSafeImageDataUrl(body.thumbnail, 1024 * 1024)) {
-      return sendJson(response, 400, { error: "Geçersiz küçük görsel verisi." });
-    }
-    let savedThumb = "";
-    try {
-      savedThumb = await uploadDataUrlToCloudinary(body.thumbnail, {
-        folder: "pixel-stock/thumbnails",
-        publicId: `${photo.id}-thumb-${Date.now()}`
-      });
-    } catch (err) {
-      console.error("Cloudinary küçük görsel yükleme hatası:", err);
-      return sendJson(response, 502, { error: "Küçük görsel Cloudinary'ye yüklenemedi." });
-    }
-    const oldThumb = photo.thumbnail;
-    photo.thumbnail = savedThumb;
-    if (oldThumb && oldThumb !== savedThumb) removeUnreferencedUpload(oldThumb);
-    invalidateMediaCache(`photo:${photo.id}:`);
-    saveDb();
-    return sendJson(response, 200, {
-      ok: true,
-      thumbUrl: getPhotoThumbUrl(photo)
-    });
   }
   const photoCategoryUpdate = url.match(/^\/api\/admin\/photos\/([^/]+)\/category$/);
   if (photoCategoryUpdate && request.method === "PUT") {

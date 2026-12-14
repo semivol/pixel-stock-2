@@ -20,7 +20,6 @@ let approvedPhotoSearchQuery = "";
 let photoSearchTimer = null;
 let approvedPhotoSearchTimer = null;
 const photoSectionLimits = { pending: PHOTO_PAGE_SIZE, approved: PHOTO_PAGE_SIZE, removed: PHOTO_PAGE_SIZE };
-let photoBackfillRunning = false;
 
 const COMMENT_PAGE_SIZE = 24;
 let publishedCommentSearchQuery = "";
@@ -119,7 +118,7 @@ function renderPhotoRow(photo, status) {
       ? `${categorySelectHtml}<button class="approve-button" type="button" data-photo-action="restore" data-id="${photo.id}">Tekrar Yayına Al</button>`
       : `${categorySelectHtml}<button class="approve-button" type="button" data-photo-action="approve" data-id="${photo.id}">Onayla</button>
          <button class="reject-button" type="button" data-photo-action="reject" data-id="${photo.id}">Reddet</button>`;
-  const thumbSrc = photo.hasThumbnail === false ? PHOTO_THUMB_PLACEHOLDER : (photo.thumbUrl || photo.image);
+  const thumbSrc = photo.thumbUrl || photo.image || PHOTO_THUMB_PLACEHOLDER;
   return `
     <div class="admin-row photo-admin-row" data-photo-id="${photo.id}" tabindex="0" role="button" aria-label="${escapeHtml(photo.title)} fotoğrafını aç">
       <img src="${escapeHtml(thumbSrc)}" alt="" width="64" height="64" loading="lazy" decoding="async" fetchpriority="low" />
@@ -252,7 +251,6 @@ function renderPhotosTab() {
     sections.push(renderPhotoSection("removed", "Yayından Kaldırılanlar", grouped.removed, "Yayından kaldırılan fotoğraf yok."));
   }
   container.querySelector("#adminPhotosSections").innerHTML = sections.join("");
-  scheduleThumbnailBackfill();
 }
 
 function appendMorePhotos(status) {
@@ -272,61 +270,6 @@ function appendMorePhotos(status) {
     if (remaining > 0) loadMoreBtn.textContent = `Daha Fazla Göster (${remaining} kalan)`;
     else loadMoreBtn.remove();
   }
-}
-
-function createCanvasThumbnail(imageUrl) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.decoding = "async";
-    img.onload = () => {
-      try {
-        const maxDim = 480;
-        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
-        canvas.height = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
-        canvas.getContext("2d", { alpha: false }).drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", 0.7));
-      } catch (err) {
-        reject(err);
-      }
-    };
-    img.onerror = () => reject(new Error("Görsel yüklenemedi."));
-    img.src = imageUrl;
-  });
-}
-
-function scheduleThumbnailBackfill() {
-  if (photoBackfillRunning || !currentAdminData?.photos) return;
-  const missing = currentAdminData.photos.filter(photo => photo.hasThumbnail === false);
-  if (!missing.length) return;
-  photoBackfillRunning = true;
-  const runNext = async index => {
-    if (index >= missing.length) {
-      photoBackfillRunning = false;
-      return;
-    }
-    const photo = missing[index];
-    try {
-      const thumbDataUrl = await createCanvasThumbnail(photo.imageUrl || photo.image);
-      const res = await api(`/api/admin/photos/${encodeURIComponent(photo.id)}/thumbnail`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ thumbnail: thumbDataUrl })
-      });
-      photo.hasThumbnail = true;
-      if (res.thumbUrl) {
-        photo.thumbUrl = res.thumbUrl;
-        photo.image = res.thumbUrl;
-        const rowImg = document.querySelector(`#adminPhotos [data-photo-id="${CSS.escape(photo.id)}"] img`);
-        if (rowImg) rowImg.src = res.thumbUrl;
-      }
-    } catch {}
-    const schedule = window.requestIdleCallback || (fn => setTimeout(fn, 150));
-    schedule(() => { void runNext(index + 1); });
-  };
-  const schedule = window.requestIdleCallback || (fn => setTimeout(fn, 250));
-  schedule(() => { void runNext(0); });
 }
 
 function renderCommentRow(comment, mode) {

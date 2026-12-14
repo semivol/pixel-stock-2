@@ -5,7 +5,8 @@
   "description": "PixelStock yerel stok görsel sitesi",
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js"
+    "dev": "node --watch server.js",
+    "sync-cloudinary": "node sync-cloudinary.js"
   },
   "dependencies": {
     "cloudinary": "^1.41.3",

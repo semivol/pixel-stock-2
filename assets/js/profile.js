@@ -209,7 +209,7 @@ function renderManageUploads(photos) {
     }
     return `
       <article class="upload-list-row" data-photo-id="${photo.id}">
-        <img src="${photo.image}" alt="${escapeHtml(photo.title)}" loading="lazy" decoding="async" />
+        <img src="${escapeHtml(photo.thumbUrl || photo.image)}" alt="${escapeHtml(photo.title)}" loading="lazy" decoding="async" />
         <div class="upload-list-info">
           <h3>${escapeHtml(photo.title)}</h3>
           <p>${escapeHtml(photo.category)} · ${formatProfileDate(photo.createdAt)} · <span class="upload-status status-${photo.status}">${statusText}</span></p>
@@ -242,7 +242,7 @@ function renderProfileCardAuthor(photo) {
 function renderGrid(id, photos, ownerGrid) {
   document.querySelector(`#${id}`).innerHTML = photos.length ? photos.map(photo => `
     <article class="profile-card" data-photo-id="${photo.id}" tabindex="0">
-      <img src="${photo.image}" alt="${escapeHtml(photo.title)}" loading="lazy" decoding="async" />
+      <img src="${escapeHtml(photo.thumbUrl || photo.image)}" alt="${escapeHtml(photo.title)}" loading="lazy" decoding="async" />
       ${ownerGrid && profileData.isOwner ? `<button class="visibility-button" type="button" data-visibility="${photo.id}" data-visible="${photo.profileVisible !== false}">${photo.profileVisible !== false ? "Gizle" : "Göster"}</button>` : ""}
       <div class="profile-card-info"><strong>${escapeHtml(photo.title)}</strong><time>${formatProfileDate(photo.createdAt)}</time>${renderProfileCardAuthor(photo)}</div>
     </article>`).join("") : `<p class="empty-state">Bu bölümde görsel bulunmuyor.</p>`;
@@ -513,6 +513,7 @@ function applyBannerContrast(source) {
     return;
   }
   const image = new Image();
+  image.crossOrigin = "anonymous";
   image.onload = () => {
     try {
       const canvas = document.createElement("canvas");

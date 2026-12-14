@@ -2,7 +2,6 @@ const imageInput = document.querySelector("#imageInput");
 const dropzone = document.querySelector("#dropzone");
 const preview = document.querySelector("#preview");
 let imageData = "";
-let thumbnailData = "";
 
 function showToast(message) {
   const toast = document.querySelector("#toast");
@@ -39,7 +38,6 @@ imageInput.addEventListener("change", () => {
   image.onerror = () => {
     URL.revokeObjectURL(objectUrl);
     imageData = "";
-    thumbnailData = "";
     imageInput.value = "";
     preview.removeAttribute("src");
     dropzone.classList.remove("has-image");
@@ -52,17 +50,9 @@ imageInput.addEventListener("change", () => {
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
     canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
     canvas.getContext("2d", { alpha: false }).drawImage(image, 0, 0, canvas.width, canvas.height);
-    imageData = canvas.toDataURL("image/jpeg", 0.82);
+    imageData = canvas.toDataURL("image/jpeg", 0.85);
 
-    const thumbMax = 480;
-    const thumbScale = Math.min(1, thumbMax / Math.max(image.naturalWidth, image.naturalHeight));
-    const thumbCanvas = document.createElement("canvas");
-    thumbCanvas.width = Math.max(1, Math.round(image.naturalWidth * thumbScale));
-    thumbCanvas.height = Math.max(1, Math.round(image.naturalHeight * thumbScale));
-    thumbCanvas.getContext("2d", { alpha: false }).drawImage(image, 0, 0, thumbCanvas.width, thumbCanvas.height);
-    thumbnailData = thumbCanvas.toDataURL("image/jpeg", 0.65);
-
-    preview.src = thumbnailData || imageData;
+    preview.src = imageData;
     preview.decoding = "async";
     dropzone.classList.add("has-image");
     URL.revokeObjectURL(objectUrl);
@@ -84,7 +74,6 @@ document.querySelector("#uploadForm").addEventListener("submit", async event => 
       headers:{ "Content-Type":"application/json" },
       body:JSON.stringify({
         image:imageData,
-        thumbnail:thumbnailData,
         title:form.title.value,
         category:form.category.value,
         description:form.description.value
@@ -92,7 +81,6 @@ document.querySelector("#uploadForm").addEventListener("submit", async event => 
     });
     form.reset();
     imageData = "";
-    thumbnailData = "";
     preview.removeAttribute("src");
     dropzone.classList.remove("has-image");
     showToast("Görsel admin onayına gönderildi");

@@ -106,6 +106,7 @@ window.PixelCrop = (function () {
       if (!source) return;
       editor.classList.remove("hidden");
       const next = new Image();
+      next.crossOrigin = "anonymous";
       next.onload = () => {
         image = next;
         scale = 1;
