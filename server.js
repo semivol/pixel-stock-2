@@ -862,15 +862,55 @@ async function handleApi(request, response, url) {
     return sendJson(response, 200, { admin: isAdmin(request) });
   }
   if (url === "/api/photos" && request.method === "GET") {
-    const viewer = getUser(request);
-    return sendJson(response, 200, db.photos.filter(photo => photo.status === "approved")
-      .sort((a, b) => b.createdAt - a.createdAt)
-      .slice(0, 60)
-      .map(photo => ({
-      ...publicPhoto(photo),
-      liked: Boolean(viewer && photo.likes.includes(viewer.id)),
-      saved: Boolean(viewer && photo.savedBy.includes(viewer.id))
-    })));
+    if (!isCloudinaryConfigured()) {
+      return sendJson(response, 500, { error: "Cloudinary ortam değişkenleri (CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET) tanımlı değil." });
+    }
+    try {
+      const result = await cloudinary.api.resources({
+        type: "upload",
+        resource_type: "image",
+        max_results: 100
+      });
+      const resources = Array.isArray(result?.resources) ? result.resources : [];
+      const photos = resources
+        .map(resource => {
+          const secureUrl = resource.secure_url || resource.url || "";
+          const publicId = resource.public_id || "";
+          const thumbUrl = buildCloudinaryThumbUrl(secureUrl) || secureUrl;
+          const createdAt = resource.created_at ? (Date.parse(resource.created_at) || Date.now()) : Date.now();
+          const title = String(resource.display_name || publicId.split("/").pop() || "Adsız Görsel").trim() || "Adsız Görsel";
+          return {
+            id: publicId,
+            url: secureUrl,
+            title,
+            category: "Doğa",
+            description: "",
+            image: secureUrl,
+            thumbUrl,
+            imageUrl: secureUrl,
+            hasThumbnail: true,
+            height: Number(resource.height) || 620,
+            width: Number(resource.width) || 0,
+            status: "approved",
+            ownerId: "",
+            createdAt,
+            profileVisible: true,
+            likeCount: 0,
+            comments: [],
+            ownerName: "Pixel Stock",
+            ownerUsername: "",
+            ownerAvatar: "",
+            ownerProfileUrl: "",
+            liked: false,
+            saved: false
+          };
+        })
+        .sort((a, b) => b.createdAt - a.createdAt);
+      return sendJson(response, 200, photos);
+    } catch (err) {
+      console.error("Cloudinary fotoğraf listesi hatası:", err);
+      return sendJson(response, 502, { error: "Fotoğraflar Cloudinary'den alınamadı." });
+    }
   }
   if (url === "/api/auth/signup" && request.method === "POST") {
     const body = await readJson(request);
