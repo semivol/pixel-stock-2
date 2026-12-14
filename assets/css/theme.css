@@ -662,3 +662,34 @@ body.dark .dev-password-form input {
 body.dark .dev-password-error {
   color: #ffb3b3 !important;
 }
+
+.mobile-upload-fab {
+  background: linear-gradient(135deg, rgba(112, 196, 212, 0.94), rgba(35, 143, 171, 0.92)) !important;
+  color: var(--ocean-950) !important;
+  border: 1px solid rgba(255, 255, 255, 0.48) !important;
+  box-shadow:
+    0 12px 28px rgba(6, 26, 45, 0.22),
+    0 0 18px rgba(112, 196, 212, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.48);
+}
+
+.mobile-upload-fab-icon {
+  background: rgba(6, 26, 45, 0.14);
+}
+
+body.dark .mobile-upload-fab {
+  background: linear-gradient(135deg, rgba(112, 196, 212, 0.92), rgba(58, 166, 185, 0.92)) !important;
+  color: #061a2d !important;
+  border: 1px solid rgba(188, 240, 248, 0.45) !important;
+  box-shadow:
+    0 14px 32px rgba(0, 0, 0, 0.48),
+    0 0 22px rgba(112, 196, 212, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.38);
+}
+
+body.dark .mobile-upload-fab:hover {
+  box-shadow:
+    0 18px 36px rgba(0, 0, 0, 0.54),
+    0 0 28px rgba(112, 196, 212, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.48);
+}

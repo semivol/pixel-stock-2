@@ -346,7 +346,14 @@ async function openNotificationTarget(notif) {
   }
 }
 
+function syncMobileUploadFab() {
+  const fab = document.querySelector("#mobileUploadFab");
+  if (!fab) return;
+  fab.classList.toggle("hidden", !currentUser || galleryMode === "upload");
+}
+
 function renderAccount() {
+  syncMobileUploadFab();
   const area = document.querySelector("#accountArea");
   if (!currentUser) {
     notifications = [];
@@ -680,6 +687,7 @@ function setMainTab(mode, options = {}) {
   document.querySelector("#uploadNav").classList.toggle("active", isUpload);
   if (!isUpload) renderGallery();
   syncUploadNotice();
+  syncMobileUploadFab();
   if (options.updateUrl !== false) {
     const url = new URL(window.location.href);
     if (isExplore) url.searchParams.delete("tab");
@@ -777,13 +785,32 @@ document.querySelectorAll("[data-scroll]").forEach(button => button.addEventList
   document.querySelector("#gallery").scrollIntoView({ behavior: "smooth" });
 }));
 
-const initialTab = new URLSearchParams(window.location.search).get("tab");
+document.querySelector("#mobileUploadFab")?.addEventListener("click", event => {
+  if (!currentUser) {
+    event.preventDefault();
+    setAuthTab("login");
+    openModal("authModal");
+  }
+});
+
+const initialParams = new URLSearchParams(window.location.search);
+const initialTab = initialParams.get("tab");
+const initialAuth = initialParams.get("auth");
 if (initialTab === "new" || initialTab === "upload") {
   setMainTab(initialTab, { updateUrl: false, resetScroll: false });
 }
 
 loadPhotos();
-refreshSession().then(syncUploadNotice);
+refreshSession().then(() => {
+  syncUploadNotice();
+  if ((initialAuth === "login" || initialAuth === "signup") && !currentUser) {
+    setAuthTab(initialAuth);
+    openModal("authModal");
+    const url = new URL(window.location.href);
+    url.searchParams.delete("auth");
+    window.history.replaceState({}, "", url.pathname + url.search);
+  }
+});
 
 window.addEventListener("pageshow", () => {
   refreshSession().then(syncUploadNotice);

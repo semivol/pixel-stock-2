@@ -1,4 +1,5 @@
 let profileData = null;
+let sessionUser = null;
 let selectedAvatar = "";
 let selectedBanner = "";
 let selectedAvatarOriginal = "";
@@ -624,4 +625,36 @@ function openProfilePhoto(photo) {
   });
 }
 
+function syncMobileUploadFab() {
+  const fab = document.querySelector("#mobileUploadFab");
+  if (!fab) return;
+  fab.classList.toggle("hidden", !sessionUser);
+}
+
+async function refreshProfileSession() {
+  try {
+    const data = await api("/api/session", { credentials: "same-origin" });
+    sessionUser = data.user || null;
+  } catch {
+    sessionUser = null;
+  }
+  syncMobileUploadFab();
+}
+
+document.querySelector("#mobileUploadFab")?.addEventListener("click", event => {
+  if (!sessionUser) {
+    event.preventDefault();
+    window.location.href = "/?auth=login";
+  }
+});
+
 loadProfile();
+refreshProfileSession();
+
+window.addEventListener("pageshow", () => {
+  refreshProfileSession();
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) refreshProfileSession();
+});

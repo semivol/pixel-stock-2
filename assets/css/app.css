@@ -149,6 +149,60 @@ button { cursor: pointer; }
 .empty-state { text-align: center; color: var(--muted); padding: 60px 10px; }
 
 .hidden { display: none !important; }
+.mobile-upload-fab {
+  display: none;
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 999;
+  align-items: center;
+  gap: 9px;
+  height: 50px;
+  padding: 0 18px 0 12px;
+  border-radius: 999px;
+  text-decoration: none;
+  font-family: "Manrope", "DM Sans", sans-serif;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #061a2d;
+  background: linear-gradient(135deg, rgba(126, 212, 226, 0.94), rgba(78, 179, 200, 0.94));
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  box-shadow: 0 12px 28px rgba(6, 26, 45, 0.24), 0 0 18px rgba(112, 196, 212, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s ease, filter 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.mobile-upload-fab-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(6, 26, 45, 0.12);
+  flex-shrink: 0;
+}
+.mobile-upload-fab-icon svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mobile-upload-fab:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 34px rgba(6, 26, 45, 0.28), 0 0 24px rgba(112, 196, 212, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+.mobile-upload-fab:active {
+  transform: scale(0.96);
+}
+.mobile-upload-fab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
 .toast { position: fixed; bottom: 24px; left: 50%; transform: translate(-50%, 20px); background: var(--text); color: var(--cream); border-radius: 999px; padding: 12px 18px; font-size: 13px; opacity: 0; pointer-events: none; transition: .25s; z-index: 100; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .modal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px; opacity: 0; visibility: hidden; transition: .25s; }
@@ -198,6 +252,11 @@ button { cursor: pointer; }
   .gallery { columns:2 160px; }
   .upload-layout { grid-template-columns:1fr; }
   .dropzone { min-height:300px; }
+}
+@media (max-width:768px) {
+  .mobile-upload-fab {
+    display: inline-flex;
+  }
 }
 @media (max-width:480px) {
   .topbar,.hero,.gallery-section { padding-left:16px; padding-right:16px; }
