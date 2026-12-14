@@ -6,6 +6,7 @@ async function api(url, options = {}) {
 }
 
 let currentAdminData = null;
+let autoApproveEnabled = false;
 let adminConversations = [];
 let activeChatUserId = null;
 let adminMessageQuery = "";
@@ -46,6 +47,49 @@ function showToast(message) {
   showToast.timer = setTimeout(() => toast.classList.remove("show"), 1800);
 }
 
+function renderAutoApproveButton() {
+  const button = document.querySelector("#autoApproveToggle");
+  const badge = document.querySelector("#autoApproveBadge");
+  if (!button || !badge) return;
+  button.classList.toggle("active", autoApproveEnabled);
+  button.setAttribute("aria-pressed", autoApproveEnabled ? "true" : "false");
+  badge.textContent = autoApproveEnabled ? "Açık" : "Kapalı";
+}
+
+function openDevPasswordModal() {
+  const modal = document.querySelector("#devPasswordModal");
+  const title = document.querySelector("#devPasswordTitle");
+  const desc = document.querySelector("#devPasswordDesc");
+  const submitBtn = document.querySelector("#devPasswordSubmit");
+  const input = document.querySelector("#devPasswordInput");
+  const errorEl = document.querySelector("#devPasswordError");
+  if (!modal || !input) return;
+  const turningOn = !autoApproveEnabled;
+  if (title) title.textContent = turningOn ? "Otomatik Onay Modunu Aç" : "Otomatik Onay Modunu Kapat";
+  if (desc) {
+    desc.textContent = turningOn
+      ? "Admin onayı gerektiren tüm işlemler otomatik olarak onaylanacaktır. Devam etmek için geliştirici şifresini girin."
+      : "Otomatik onay modunu kapatmak için geliştirici şifresini girin.";
+  }
+  if (submitBtn) submitBtn.textContent = turningOn ? "Modu Aç" : "Modu Kapat";
+  if (errorEl) errorEl.textContent = "";
+  input.value = "";
+  modal.classList.add("open");
+  modal.setAttribute("aria-hidden", "false");
+  setTimeout(() => input.focus(), 20);
+}
+
+function closeDevPasswordModal() {
+  const modal = document.querySelector("#devPasswordModal");
+  const input = document.querySelector("#devPasswordInput");
+  const errorEl = document.querySelector("#devPasswordError");
+  if (!modal) return;
+  modal.classList.remove("open");
+  modal.setAttribute("aria-hidden", "true");
+  if (input) input.value = "";
+  if (errorEl) errorEl.textContent = "";
+}
+
 async function checkAdmin() {
   try {
     const data = await api("/api/admin/session");
@@ -53,6 +97,8 @@ async function checkAdmin() {
       window.location.replace("/");
       return false;
     }
+    autoApproveEnabled = Boolean(data.autoApprove);
+    renderAutoApproveButton();
     return true;
   } catch {
     window.location.replace("/");
@@ -481,6 +527,8 @@ function renderTabIfDirty(tab) {
 async function loadData() {
   const data = await api("/api/admin/data");
   currentAdminData = data;
+  autoApproveEnabled = Boolean(data.autoApprove);
+  renderAutoApproveButton();
   adminConversations = data.adminConversations || [];
   updateAdminCounts();
   markAllTabsDirty();
@@ -975,6 +1023,57 @@ document.querySelector("#adminProfileReports").addEventListener("click", async e
     await loadData();
     showToast(button.dataset.profileReportAction === "block" ? "Profil engellendi" : "Şikayet çözüldü");
   } catch (error) { showToast(error.message); }
+});
+
+document.querySelector("#autoApproveToggle")?.addEventListener("click", () => {
+  openDevPasswordModal();
+});
+
+document.querySelectorAll("[data-close-dev-modal]").forEach(el => {
+  el.addEventListener("click", () => closeDevPasswordModal());
+});
+
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape") {
+    const modal = document.querySelector("#devPasswordModal");
+    if (modal && modal.classList.contains("open")) {
+      closeDevPasswordModal();
+    }
+  }
+});
+
+document.querySelector("#devPasswordForm")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  const input = document.querySelector("#devPasswordInput");
+  const errorEl = document.querySelector("#devPasswordError");
+  const submitBtn = document.querySelector("#devPasswordSubmit");
+  const password = input ? input.value : "";
+  if (!password) {
+    if (errorEl) errorEl.textContent = "Lütfen geliştirici şifresini girin.";
+    return;
+  }
+  if (errorEl) errorEl.textContent = "";
+  if (submitBtn) submitBtn.disabled = true;
+  try {
+    const nextEnabled = !autoApproveEnabled;
+    const data = await api("/api/admin/auto-approve", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password, enabled: nextEnabled })
+    });
+    autoApproveEnabled = Boolean(data.autoApprove);
+    renderAutoApproveButton();
+    closeDevPasswordModal();
+    showToast(autoApproveEnabled ? "Otomatik onay modu açıldı" : "Otomatik onay modu kapatıldı");
+  } catch (error) {
+    if (errorEl) errorEl.textContent = error.message || "Geliştirici şifresi hatalı.";
+    if (input) {
+      input.focus();
+      input.select();
+    }
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
 });
 
 document.querySelector("#adminLogout").addEventListener("click", async () => {

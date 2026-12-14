@@ -30,7 +30,13 @@
         <button type="button" data-admin-tab="photoReports">Şikayetli Fotoğraflar <span id="photoReportCount">0</span></button>
         <button type="button" data-admin-tab="profileReports">Şikayetli Profiller <span id="profileReportCount">0</span></button>
       </nav>
-      <button class="logout-button" id="adminLogout" type="button">Güvenli Çıkış</button>
+      <div class="sidebar-footer">
+        <button class="auto-approve-button" id="autoApproveToggle" type="button" aria-pressed="false">
+          <span class="auto-approve-label">Otomatik Onay Modu</span>
+          <span class="auto-approve-badge" id="autoApproveBadge">Kapalı</span>
+        </button>
+        <button class="logout-button" id="adminLogout" type="button">Güvenli Çıkış</button>
+      </div>
     </aside>
     <main>
       <header><p>YÖNETİM PANELİ</p><h1 id="panelTitle">Kayıt Onayları</h1></header>
@@ -64,6 +70,23 @@
       <section id="adminPhotoReports" class="admin-list hidden"></section>
       <section id="adminProfileReports" class="admin-list hidden"></section>
     </main>
+    <div class="modal" id="devPasswordModal" aria-hidden="true">
+      <button class="modal-backdrop" type="button" data-close-dev-modal aria-label="Kapat"></button>
+      <div class="dev-password-card" role="dialog" aria-modal="true" aria-labelledby="devPasswordTitle">
+        <button class="modal-close" type="button" data-close-dev-modal aria-label="Kapat">&times;</button>
+        <h2 id="devPasswordTitle">Otomatik Onay Modu</h2>
+        <p class="dev-password-desc" id="devPasswordDesc">Devam etmek için geliştirici şifresini girin.</p>
+        <form id="devPasswordForm" class="dev-password-form">
+          <label for="devPasswordInput">Geliştirici Şifresi</label>
+          <input id="devPasswordInput" name="password" type="password" autocomplete="off" placeholder="Geliştirici şifresini girin" required />
+          <p class="dev-password-error" id="devPasswordError" role="alert"></p>
+          <div class="dev-password-actions">
+            <button class="reject-button" type="button" data-close-dev-modal>İptal</button>
+            <button class="approve-button" id="devPasswordSubmit" type="submit">Onayla</button>
+          </div>
+        </form>
+      </div>
+    </div>
     <div class="toast" id="toast"></div>
     <script src="/assets/js/photo-modal.js"></script>
     <script src="/assets/js/theme.js"></script>

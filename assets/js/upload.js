@@ -69,7 +69,7 @@ document.querySelector("#uploadForm").addEventListener("submit", async event => 
   }
   const form = event.currentTarget;
   try {
-    await api("/api/photos", {
+    const data = await api("/api/photos", {
       method:"POST",
       headers:{ "Content-Type":"application/json" },
       body:JSON.stringify({
@@ -83,7 +83,7 @@ document.querySelector("#uploadForm").addEventListener("submit", async event => 
     imageData = "";
     preview.removeAttribute("src");
     dropzone.classList.remove("has-image");
-    showToast("Görsel admin onayına gönderildi");
+    showToast(data.message || "Görsel admin onayına gönderildi");
   } catch (error) {
     uploadError.textContent = error.message;
   }

@@ -614,3 +614,51 @@ body.dark .notif-delete-btn:hover {
 body.dark .notif-unread-dot {
   background: var(--ocean-300);
 }
+
+.auto-approve-button {
+  background: rgba(255, 255, 255, 0.58) !important;
+  border-color: var(--line) !important;
+  color: var(--text) !important;
+}
+
+.auto-approve-button.active {
+  background: rgba(112, 196, 212, 0.22) !important;
+  border-color: var(--ocean-500) !important;
+  color: var(--text) !important;
+}
+
+.auto-approve-button.active .auto-approve-badge {
+  background: var(--ocean-300) !important;
+  color: var(--ocean-950) !important;
+}
+
+body.dark .auto-approve-button {
+  background: rgba(6, 26, 45, 0.72) !important;
+  color: #dfeef2 !important;
+}
+
+body.dark .auto-approve-button.active {
+  background: rgba(112, 196, 212, 0.2) !important;
+  border-color: var(--ocean-300) !important;
+}
+
+.dev-password-card {
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+  color: var(--text) !important;
+}
+
+.dev-password-form input {
+  background: rgba(255, 255, 255, 0.72) !important;
+  border-color: var(--line) !important;
+  color: var(--text) !important;
+}
+
+body.dark .dev-password-form input {
+  background: rgba(6, 26, 45, 0.78) !important;
+  color: #eff8fa !important;
+}
+
+body.dark .dev-password-error {
+  color: #ffb3b3 !important;
+}

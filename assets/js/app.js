@@ -492,10 +492,10 @@ document.querySelector("#signupForm").addEventListener("submit", async event => 
   const errorEl = document.querySelector("#signupError");
   errorEl.textContent = "";
   try {
-    await api("/api/auth/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.fromEntries(new FormData(form))) });
+    const data = await api("/api/auth/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.fromEntries(new FormData(form))) });
     form?.reset();
     setAuthTab("login");
-    showToast("Kayıt başvurunuz alındı");
+    showToast(data.message || "Kayıt başvurunuz alındı");
   } catch (error) {
     errorEl.textContent = error.message;
   }
@@ -748,7 +748,7 @@ document.querySelector("#uploadForm")?.addEventListener("submit", async event =>
   }
   const form = event.currentTarget;
   try {
-    await api("/api/photos", {
+    const data = await api("/api/photos", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -763,7 +763,10 @@ document.querySelector("#uploadForm")?.addEventListener("submit", async event =>
     imageInput.value = "";
     preview.removeAttribute("src");
     dropzone.classList.remove("has-image");
-    showToast("Görsel admin onayına gönderildi");
+    showToast(data.message || "Görsel admin onayına gönderildi");
+    if (data.approved) {
+      loadPhotos().catch(() => {});
+    }
   } catch (error) {
     errorEl.textContent = error.message;
   }

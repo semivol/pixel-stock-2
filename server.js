@@ -89,6 +89,21 @@ db.users.forEach(user => {
 db.messages = db.messages || [];
 db.profileReports = db.profileReports || [];
 db.notifications = Array.isArray(db.notifications) ? db.notifications : [];
+db.settings = db.settings && typeof db.settings === "object" ? db.settings : {};
+if (typeof db.settings.autoApprove !== "boolean") db.settings.autoApprove = false;
+
+const DEV_PASSWORD = process.env.DEV_PASSWORD || "taylan123";
+
+function isAutoApproveEnabled() {
+  return Boolean(db.settings && db.settings.autoApprove === true);
+}
+
+function verifyDevPassword(input) {
+  const expected = Buffer.from(String(DEV_PASSWORD), "utf8");
+  const actual = Buffer.from(String(input || ""), "utf8");
+  if (expected.length === 0 || expected.length !== actual.length) return false;
+  return crypto.timingSafeEqual(expected, actual);
+}
 
 const userSessions = new Map();
 const adminSessions = new Map();
@@ -917,7 +932,19 @@ async function handleApi(request, response, url) {
     });
   }
   if (url === "/api/admin/session" && request.method === "GET") {
-    return sendJson(response, 200, { admin: isAdmin(request) });
+    return sendJson(response, 200, { admin: isAdmin(request), autoApprove: isAutoApproveEnabled() });
+  }
+  if (url === "/api/admin/auto-approve" && request.method === "POST") {
+    if (!isAdmin(request)) return sendJson(response, 401, { error: "Admin oturumu gerekli." });
+    const body = await readJson(request);
+    if (!verifyDevPassword(body.password)) {
+      return sendJson(response, 403, { error: "Geliştirici şifresi hatalı." });
+    }
+    const nextState = typeof body.enabled === "boolean" ? body.enabled : !isAutoApproveEnabled();
+    db.settings = db.settings && typeof db.settings === "object" ? db.settings : {};
+    db.settings.autoApprove = nextState;
+    saveDb();
+    return sendJson(response, 200, { ok: true, autoApprove: db.settings.autoApprove });
   }
   if (url === "/api/photos" && request.method === "GET") {
     const viewer = getUser(request);
@@ -957,6 +984,7 @@ async function handleApi(request, response, url) {
       return sendJson(response, 409, { error: "Bu kullanıcı adı veya e-posta zaten kayıtlı." });
     }
     const newUserId = id("user");
+    const autoApproved = isAutoApproveEnabled();
     db.users.push({
       id: newUserId,
       name,
@@ -973,12 +1001,15 @@ async function handleApi(request, response, url) {
       blocked: false,
       followers: [],
       following: [],
-      status: "pending",
+      status: autoApproved ? "approved" : "pending",
       createdAt: Date.now()
     });
     ensureWelcomeMessage(newUserId);
     saveDb();
-    return sendJson(response, 201, { message: "Kayıt başvurunuz alındı." });
+    return sendJson(response, 201, {
+      message: autoApproved ? "Kayıt tamamlandı, giriş yapabilirsiniz." : "Kayıt başvurunuz alındı.",
+      approved: autoApproved
+    });
   }
   if (url === "/api/auth/login" && request.method === "POST") {
     const body = await readJson(request);
@@ -1514,6 +1545,7 @@ async function handleApi(request, response, url) {
       return sendJson(response, 409, { error: "Bu görsel zaten yüklenmiş." });
     }
 
+    const autoApproved = isAutoApproveEnabled();
     const newPhoto = {
       id: photoId,
       title,
@@ -1521,7 +1553,7 @@ async function handleApi(request, response, url) {
       description,
       image: imageUrl,
       height: 620,
-      status: "pending",
+      status: autoApproved ? "approved" : "pending",
       ownerId: user.id,
       createdAt: Date.now(),
       likes: [],
@@ -1530,10 +1562,23 @@ async function handleApi(request, response, url) {
       reports: [],
       profileVisible: true
     };
+    if (autoApproved) {
+      getUsersFollowing(newPhoto.ownerId).forEach(recipient => {
+        createNotification({
+          userId: recipient.id,
+          type: "new_photo",
+          actorId: newPhoto.ownerId,
+          photoId: newPhoto.id,
+          photoTitle: newPhoto.title
+        });
+      });
+      newPhoto.followersNotified = true;
+    }
     db.photos.push(newPhoto);
     saveDb();
     return sendJson(response, 201, {
-      message: "Görsel admin onayına gönderildi.",
+      message: autoApproved ? "Görsel otomatik olarak onaylandı ve yayınlandı." : "Görsel admin onayına gönderildi.",
+      approved: autoApproved,
       photo: publicPhoto(newPhoto)
     });
   }
@@ -1587,7 +1632,7 @@ async function handleApi(request, response, url) {
       if (!parentComment) return sendJson(response, 404, { error: "Yanıtlanacak yorum bulunamadı." });
       if (parentComment.parentId) return sendJson(response, 400, { error: "Yanıtlara tekrar yanıt verilemez." });
     }
-    const commentStatus = actor.isAdminActor ? "approved" : "pending";
+    const commentStatus = (actor.isAdminActor || isAutoApproveEnabled()) ? "approved" : "pending";
     const newComment = { id: id("comment"), parentId: parentComment ? parentComment.id : "", userId: actor.id, name: actor.name, username: actor.username, text: text.slice(0, 500), status: commentStatus, reports: [], createdAt: Date.now() };
     photo.comments.push(newComment);
     if (commentStatus === "approved") {
@@ -1611,6 +1656,20 @@ async function handleApi(request, response, url) {
           photoTitle: photo.title,
           commentId: newComment.id,
           preview: newComment.text.slice(0, 120)
+        });
+      }
+      if (!actor.isAdminActor) {
+        getUsersFollowing(actor.id).forEach(recipient => {
+          if (recipient.id === photo.ownerId || (parentComment && recipient.id === parentComment.userId)) return;
+          createNotification({
+            userId: recipient.id,
+            type: "comment",
+            actorId: actor.id,
+            photoId: photo.id,
+            photoTitle: photo.title,
+            commentId: newComment.id,
+            preview: newComment.text.slice(0, 120)
+          });
         });
       }
       newComment.notified = true;
@@ -1779,6 +1838,7 @@ async function handleApi(request, response, url) {
     const unreadAdminMessages = getUnreadMessageCount("admin");
     return sendJson(response, 200, {
       adminAccount: ADMIN_PEER,
+      autoApprove: isAutoApproveEnabled(),
       users,
       photos,
       comments,
