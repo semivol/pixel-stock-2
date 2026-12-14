@@ -19,6 +19,7 @@ const uploadsDir = path.join(publicDir, "assets", "uploads");
 const UPLOADS_URL_PREFIX = "/assets/uploads/";
 const dataFile = path.join(publicDir, "data.json");
 const sessionsFile = path.join(publicDir, "sessions.json");
+const CLOUDINARY_TRANSFORM_TOKEN_RE = /^(?:w|h|c|q|f|g|ar|dpr|e|b|r|fl|t|x|y|z|l|u|o|a|bo|co|cs|dn|du|eo|if|pg|so|sp|vc)_[a-z0-9:._-]+$/i;
 
 function isProfileAssetUrl(value) {
   if (typeof value !== "string" || !value) return false;
@@ -218,15 +219,27 @@ function isCloudinaryConfigured() {
   );
 }
 
+function isCloudinaryTransformSegment(segment) {
+  if (typeof segment !== "string" || !segment) return false;
+  const tokens = segment.split(",");
+  return tokens.length > 0 && tokens.every(token => CLOUDINARY_TRANSFORM_TOKEN_RE.test(token));
+}
+
 function buildCloudinaryThumbUrl(url) {
   if (!isCloudinaryUrl(url)) return "";
+  const trimmed = url.trim();
   const marker = "/image/upload/";
-  const idx = url.indexOf(marker);
-  if (idx === -1) return url;
-  const prefix = url.slice(0, idx + marker.length);
-  const rest = url.slice(idx + marker.length);
-  if (/^(?:[a-z]{1,3}_[^/]+,)*[a-z]{1,3}_[^/]+\//i.test(rest)) {
-    return url;
+  const idx = trimmed.indexOf(marker);
+  if (idx === -1) return trimmed;
+  const prefix = trimmed.slice(0, idx + marker.length);
+  const rest = trimmed.slice(idx + marker.length).replace(/^\/+/, "");
+  if (!rest) return trimmed;
+  const firstSegment = rest.split("/")[0];
+  if (
+    isCloudinaryTransformSegment(firstSegment) ||
+    /^s--[A-Za-z0-9_-]+--$/.test(firstSegment)
+  ) {
+    return trimmed;
   }
   return `${prefix}w_600,c_limit,q_auto,f_auto/${rest}`;
 }
@@ -234,14 +247,22 @@ function buildCloudinaryThumbUrl(url) {
 function extractCloudinaryPublicId(url) {
   if (!isCloudinaryUrl(url)) return null;
   try {
-    const parsed = new URL(url);
+    const parsed = new URL(url.trim());
     const marker = "/image/upload/";
     const idx = parsed.pathname.indexOf(marker);
     if (idx === -1) return null;
     const rest = parsed.pathname.slice(idx + marker.length);
     const segments = rest.split("/").filter(Boolean);
-    const versionIdx = segments.findIndex(seg => /^v\d+$/.test(seg));
-    const idSegments = versionIdx >= 0 ? segments.slice(versionIdx + 1) : segments;
+    let startIdx = 0;
+    while (
+      startIdx < segments.length &&
+      (isCloudinaryTransformSegment(segments[startIdx]) || /^s--[A-Za-z0-9_-]+--$/.test(segments[startIdx]))
+    ) {
+      startIdx += 1;
+    }
+    const afterTransforms = segments.slice(startIdx);
+    const versionIdx = afterTransforms.findIndex(seg => /^v\d+$/.test(seg));
+    const idSegments = versionIdx >= 0 ? afterTransforms.slice(versionIdx + 1) : afterTransforms;
     if (!idSegments.length) return null;
     return idSegments.join("/").replace(/\.[a-z0-9]+$/i, "");
   } catch {
