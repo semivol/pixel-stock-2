@@ -1,0 +1,616 @@
+:root {
+  --ocean-950: #061a2d;
+  --ocean-900: #082a43;
+  --ocean-800: #0b3d62;
+  --ocean-700: #11577a;
+  --ocean-600: #16769a;
+  --ocean-500: #238fab;
+  --ocean-300: #70c4d4;
+  --ocean-100: #dceff3;
+  --ocean-50: #eff8fa;
+  --deep: #082a43;
+  --blue: #0b3d62;
+  --cyan: #70c4d4;
+  --accent: #238fab;
+  --cream: #eff8fa;
+  --sand: #70c4d4;
+  --text: #082a43;
+  --muted: #5d7d8a;
+  --line: rgba(8, 42, 67, 0.14);
+  --surface: rgba(239, 248, 250, 0.62);
+  --shadow: 0 18px 45px rgba(6, 26, 45, 0.16);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--ocean-950);
+}
+
+body {
+  color: var(--text) !important;
+  font-family: "DM Sans", "Segoe UI", Arial, sans-serif !important;
+  background:
+    radial-gradient(circle at 12% 8%, rgba(112, 196, 212, 0.12), transparent 28rem),
+    radial-gradient(circle at 88% 18%, rgba(35, 143, 171, 0.10), transparent 24rem),
+    linear-gradient(145deg, #f7fcfd 0%, #edf7f8 48%, #e5f1f4 100%) !important;
+}
+
+h1,
+h2,
+h3,
+.brand,
+.section-heading h2,
+.hero h1,
+.profile-copy h1,
+.auth-form h2,
+.report-card h2 {
+  font-family: "Manrope", "DM Sans", "Segoe UI", sans-serif !important;
+}
+
+body.dark {
+  --text: #dfeef2;
+  --muted: #91aebe;
+  --line: rgba(164, 205, 216, 0.14);
+  --surface: rgba(11, 20, 29, 0.82);
+  background:
+    radial-gradient(circle at 12% 8%, rgba(35, 143, 171, 0.12), transparent 28rem),
+    radial-gradient(circle at 88% 18%, rgba(112, 196, 212, 0.08), transparent 24rem),
+    linear-gradient(145deg, #05090d 0%, #07111a 48%, #0a1822 100%) !important;
+}
+
+.theme-toggle {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  backdrop-filter: blur(14px);
+}
+
+.theme-toggle svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+body.dark .theme-toggle svg {
+  fill: #70c4d4;
+  stroke: #70c4d4;
+}
+
+body.dark .ambient-background {
+  background: rgba(5, 9, 13, 0.72);
+}
+
+body.dark .orb-coral {
+  background: #16769a;
+}
+
+body.dark .orb-blue {
+  background: #0b3d62;
+}
+
+body.dark .orb-gold {
+  background: #238fab;
+}
+
+body.dark .bubble {
+  background: rgba(18, 35, 47, 0.88) !important;
+  color: #dfeef2 !important;
+}
+
+body.dark .sidebar,
+body.dark .account-card,
+body.dark .thread-list,
+body.dark .chat,
+body.dark .upload-form,
+body.dark .admin-row {
+  box-shadow: 0 18px 45px rgba(0, 0, 0, 0.28);
+}
+
+.account-topbar,
+.messages-topbar,
+.profile-topbar,
+.upload-topbar {
+  gap: 18px;
+}
+
+.account-topbar > .theme-toggle,
+.messages-topbar > .theme-toggle,
+.profile-topbar > .theme-toggle,
+.upload-topbar > .theme-toggle {
+  margin-left: auto;
+}
+
+.topbar,
+.account-topbar,
+.messages-topbar,
+.profile-topbar,
+.upload-topbar,
+.sidebar {
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+  box-shadow: 0 8px 30px rgba(6, 26, 45, 0.08);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+
+.brand b,
+.brand b,
+.eyebrow,
+.hero h1 em {
+  color: var(--ocean-300) !important;
+}
+
+.brand-mark i {
+  background: var(--text) !important;
+}
+
+.brand-mark i:last-child {
+  background: var(--ocean-300) !important;
+}
+
+.main-nav a,
+.account-topbar nav a,
+.messages-topbar nav a,
+.profile-topbar nav a,
+.upload-topbar nav a,
+.sidebar nav button,
+.main-nav button,
+.filter {
+  color: var(--muted) !important;
+}
+
+.main-nav button.active,
+.main-nav button.active,
+.account-topbar nav a:hover,
+.messages-topbar nav a:hover,
+.profile-topbar nav a:hover,
+.upload-topbar nav a.active,
+.sidebar nav button.active,
+.filter.active {
+  color: var(--text) !important;
+}
+
+.main-nav button.active::after,
+.profile-tabs button.active::after {
+  background: var(--ocean-300) !important;
+}
+
+.account-card,
+.report-card,
+.auth-card,
+.modal .profile-card,
+.image-card,
+.edit-card,
+.photo-modal-card,
+.new-card,
+.upload-form,
+.thread-list,
+.chat,
+.admin-row,
+.dropzone {
+  background: var(--surface) !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: var(--shadow);
+  backdrop-filter: none !important;
+}
+
+.search,
+.profile-menu-wrap .profile-dropdown,
+.notification-menu-wrap .notification-dropdown,
+.auth-tabs,
+.comment-form input,
+.chat-input input,
+.edit-form input,
+.edit-form textarea,
+.upload-form input,
+.upload-form textarea,
+.upload-form select,
+.account-card input,
+.auth-form input,
+.profile-form input,
+.profile-form textarea,
+.profile-form select,
+.new-card input {
+  background: rgba(255, 255, 255, 0.58) !important;
+  border-color: var(--line) !important;
+  color: var(--text) !important;
+}
+
+body.dark .search,
+body.dark .auth-tabs,
+body.dark .comment-form input,
+body.dark .chat-input input,
+body.dark .edit-form input,
+body.dark .edit-form textarea,
+body.dark .upload-form input,
+body.dark .upload-form textarea,
+body.dark .upload-form select,
+body.dark .account-card input,
+body.dark .auth-form input,
+body.dark .profile-form input,
+body.dark .profile-form textarea,
+body.dark .profile-form select,
+body.dark .new-card input {
+  background: rgba(6, 26, 45, 0.72) !important;
+  color: #eff8fa !important;
+}
+
+.search button,
+.signup-button,
+.primary-button,
+.secondary-button,
+.save-button,
+.submit-button,
+.edit-button,
+.approve-button,
+.thread-list header button,
+.chat-input button,
+.new-card > button:last-child,
+.photo-actions button.selected,
+.comment-form button,
+.profile-tabs span,
+.filter.active {
+  background: var(--ocean-300) !important;
+  color: var(--ocean-950) !important;
+  border-color: transparent !important;
+}
+
+.filter.active {
+  box-shadow: 0 8px 18px rgba(112, 196, 212, 0.18);
+}
+
+.icon-button,
+.avatar,
+.login-button,
+.secondary-button,
+.approve-button,
+.reject-button,
+.photo-actions button,
+.visibility-button {
+  border-color: var(--line) !important;
+}
+
+.sidebar nav button.active,
+.conversation.active,
+.auth-tabs button.active,
+.aside a.active,
+aside a.active {
+  background: rgba(112, 196, 212, 0.16) !important;
+}
+
+.bubble-row.mine .bubble,
+.bubble-row.mine .bubble,
+.conversation-avatar,
+.avatar-placeholder,
+.profile-avatar {
+  background: var(--ocean-300) !important;
+  color: var(--ocean-950) !important;
+}
+
+.bubble {
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.82) !important;
+  color: var(--text) !important;
+}
+
+.admin-list {
+  gap: 12px;
+}
+
+.profile-banner {
+  background:
+    linear-gradient(135deg, rgba(6, 26, 45, 0.25), rgba(35, 143, 171, 0.18)),
+    linear-gradient(135deg, var(--ocean-900), var(--ocean-500)) !important;
+}
+
+.ppm-modal .image-card {
+  border: 0 !important;
+}
+
+.profile-grid .profile-card,
+.card {
+  border-radius: 14px;
+  border: 0 !important;
+}
+
+.toast {
+  background: var(--ocean-950) !important;
+  color: #eff8fa !important;
+  box-shadow: var(--shadow);
+}
+
+body.dark .modal-close,
+body.dark .history-image,
+body.dark .crop-editor,
+body.dark .crop-editor button,
+body.dark .profile-menu-wrap .profile-dropdown,
+body.dark .notification-menu-wrap .notification-dropdown,
+body.dark .favorite,
+body.dark .visibility-button,
+body.dark .profile-modal-info .photo-actions button,
+body.dark .photo-actions button,
+body.dark .icon-button,
+body.dark .avatar,
+body.dark .login-button,
+body.dark .secondary-button,
+body.dark .approve-button,
+body.dark .reject-button {
+  background: rgba(11, 20, 29, 0.94) !important;
+  color: #dfeef2 !important;
+  border-color: var(--line) !important;
+}
+
+body.dark .signup-button,
+body.dark .primary-button,
+body.dark .save-button,
+body.dark .submit-button,
+body.dark .edit-button,
+body.dark .comment-form button,
+body.dark .search button,
+body.dark .chat-input button,
+body.dark .filter.active,
+body.dark .photo-actions button.selected {
+  background: #70c4d4 !important;
+  color: #061a2d !important;
+  border-color: transparent !important;
+}
+
+body.dark .danger-button,
+body.dark .reject-button {
+  background: rgba(180, 71, 71, 0.20) !important;
+  color: #ffcaca !important;
+}
+
+body.dark .modal-backdrop {
+  background: rgba(2, 8, 13, 0.78) !important;
+}
+
+body.dark ::placeholder {
+  color: #91aebe !important;
+  opacity: 1;
+}
+
+.modal-backdrop,
+.ambient-background,
+.profile-banner {
+  border-color: var(--line) !important;
+}
+
+@media (max-width: 720px) {
+  .topbar,
+  .account-topbar,
+  .messages-topbar,
+  .profile-topbar,
+  .upload-topbar {
+    height: 68px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .color-orb {
+      animation: none;
+    }
+  }
+}
+
+button,
+a,
+[role="button"],
+input[type="button"],
+input[type="submit"],
+label[for],
+.checkbox-label,
+.confirm-label,
+.dropzone,
+.card,
+.profile-card,
+.upload-list-row,
+.photo-admin-row,
+.history-image,
+.conversation {
+  cursor: pointer;
+}
+
+button:disabled,
+input[type="button"]:disabled,
+input[type="submit"]:disabled {
+  cursor: not-allowed;
+}
+
+.theme-toggle {
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.theme-toggle svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.conversation-avatar.is-admin-avatar {
+  background: #082a43 !important;
+  padding: 0 !important;
+  border: 1px solid var(--line);
+}
+
+.conversation-avatar.is-admin-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.thread-search input {
+  background: rgba(255, 255, 255, 0.65) !important;
+  border-color: var(--line) !important;
+  color: var(--text) !important;
+}
+
+body.dark .thread-search input {
+  background: rgba(6, 26, 45, 0.72) !important;
+  color: #eff8fa !important;
+}
+
+body.dark .bubble {
+  background: rgba(11, 20, 29, 0.92) !important;
+  color: #eff8fa !important;
+  border-color: var(--line) !important;
+}
+
+body.dark .bubble-row.mine .bubble {
+  background: var(--ocean-300) !important;
+  color: var(--ocean-950) !important;
+}
+
+.message-action-btn,
+.nav-badge,
+.unread-badge,
+.admin-unread-badge,
+.admin-chat-input button {
+  background: var(--ocean-300) !important;
+  color: var(--ocean-950) !important;
+}
+
+.admin-messenger {
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+  box-shadow: var(--shadow);
+}
+
+.admin-thread-search input,
+.admin-chat-input input {
+  background: rgba(255, 255, 255, 0.65) !important;
+  border-color: var(--line) !important;
+  color: var(--text) !important;
+}
+
+body.dark .admin-thread-search input,
+body.dark .admin-chat-input input {
+  background: rgba(6, 26, 45, 0.72) !important;
+  color: #eff8fa !important;
+}
+
+.admin-conv-avatar {
+  background: var(--ocean-300) !important;
+  color: var(--ocean-950) !important;
+}
+
+body.dark .admin-bubble {
+  background: rgba(11, 20, 29, 0.92) !important;
+  color: #eff8fa !important;
+  border-color: var(--line) !important;
+}
+
+.admin-bubble-row.mine .admin-bubble {
+  background: var(--ocean-300) !important;
+  color: var(--ocean-950) !important;
+  border-color: transparent !important;
+}
+
+.photo-filter-btn,
+.load-more-button {
+  background: var(--surface) !important;
+  border-color: var(--line) !important;
+  color: var(--text) !important;
+}
+
+.photo-filter-btn.active {
+  background: var(--ocean-300) !important;
+  color: var(--ocean-950) !important;
+  border-color: transparent !important;
+}
+
+.photo-search-input,
+.admin-category-select {
+  background: rgba(255, 255, 255, 0.72) !important;
+  border-color: var(--line) !important;
+  color: var(--text) !important;
+}
+
+body.dark .photo-search-input,
+body.dark .admin-category-select {
+  background: rgba(6, 26, 45, 0.72) !important;
+  color: #eff8fa !important;
+}
+
+.photo-section-heading span,
+.section-heading-left span {
+  background: var(--ocean-300) !important;
+  color: var(--ocean-950) !important;
+}
+
+body.dark .admin-id-badge {
+  background: rgba(112, 196, 212, 0.1) !important;
+  color: #b7d7e0 !important;
+  border-color: var(--line) !important;
+}
+
+body.dark .admin-id-badge:hover {
+  color: #eff8fa !important;
+  border-color: var(--ocean-300) !important;
+}
+
+body.dark .comment-report-reasons {
+  color: #ffb3b3 !important;
+}
+
+.notification-menu-wrap .notification-dropdown {
+  background: rgba(250, 253, 254, 0.96) !important;
+  border-color: var(--line) !important;
+  color: var(--text) !important;
+}
+
+body.dark .notification-menu-wrap .notification-dropdown {
+  background: rgba(11, 20, 29, 0.96) !important;
+  color: #dfeef2 !important;
+  border-color: var(--line) !important;
+}
+
+body.dark .notif-badge {
+  border-color: #0b141d;
+}
+
+body.dark .notif-mark-all {
+  color: var(--ocean-300);
+}
+
+body.dark .notif-clear-all {
+  color: #f39c9c;
+}
+
+body.dark .notif-delete-btn:hover {
+  background: rgba(224, 82, 82, 0.22);
+  color: #ffb3b3;
+}
+
+.notif-unread-dot {
+  background: var(--ocean-500);
+}
+
+body.dark .notif-unread-dot {
+  background: var(--ocean-300);
+}

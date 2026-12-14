@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pixel Stock — Admin Paneli</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/assets/css/admin.css" />
+    <link rel="stylesheet" href="/assets/css/photo-modal.css" />
+    <link rel="stylesheet" href="/assets/css/theme.css" />
+  </head>
+  <body>
+    <aside class="sidebar">
+      <div class="sidebar-top">
+        <div class="brand"><span class="brand-mark"><i></i><i></i><i></i><i></i></span><span>Pixel <b>Stock</b></span></div>
+        <button class="icon-button theme-toggle" id="themeButton" type="button" aria-label="Temayı değiştir">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
+        </button>
+      </div>
+      <nav>
+        <button type="button" data-admin-tab="messages">Mesajlar <span id="adminMessageCount">0</span></button>
+        <div class="nav-divider" role="separator"></div>
+        <button class="active" type="button" data-admin-tab="users">Kayıt Onayları <span id="userCount">0</span></button>
+        <button type="button" data-admin-tab="photos">Fotoğraflar <span id="photoCount">0</span></button>
+        <button type="button" data-admin-tab="comments">Yorumlar <span id="commentCount">0</span></button>
+        <button type="button" data-admin-tab="members">Kullanıcılar <span id="memberCount">0</span></button>
+        <button type="button" data-admin-tab="photoReports">Şikayetli Fotoğraflar <span id="photoReportCount">0</span></button>
+        <button type="button" data-admin-tab="profileReports">Şikayetli Profiller <span id="profileReportCount">0</span></button>
+      </nav>
+      <button class="logout-button" id="adminLogout" type="button">Güvenli Çıkış</button>
+    </aside>
+    <main>
+      <header><p>YÖNETİM PANELİ</p><h1 id="panelTitle">Kayıt Onayları</h1></header>
+      <section id="adminMessages" class="admin-messenger hidden">
+        <aside class="admin-thread-list">
+          <div class="admin-identity">
+            <div class="admin-identity-avatar"><img src="/assets/favicon.svg" alt="Pixel Stock" /></div>
+            <div>
+              <strong>Pixel Stock</strong>
+              <small>Yönetici Hesabı</small>
+            </div>
+          </div>
+          <div class="admin-thread-search">
+            <input id="adminMessageSearch" type="search" placeholder="İsim, kullanıcı adı veya ID ara..." aria-label="Kullanıcı ara" />
+          </div>
+          <div id="adminConversations" class="admin-conversations"></div>
+        </aside>
+        <div class="admin-chat">
+          <header id="adminChatHeader" class="admin-chat-header"><p>Bir kullanıcı seçin</p></header>
+          <div id="adminChatBody" class="admin-chat-body"><p class="admin-chat-empty">Mesajlaşmak için soldan bir kullanıcı seçin</p></div>
+          <form id="adminSendForm" class="admin-chat-input">
+            <input name="text" maxlength="2000" placeholder="Pixel Stock olarak mesaj yaz..." required />
+            <button type="submit">Gönder</button>
+          </form>
+        </div>
+      </section>
+      <section id="adminUsers" class="admin-list"></section>
+      <section id="adminPhotos" class="admin-list hidden"></section>
+      <section id="adminComments" class="admin-list hidden"></section>
+      <section id="adminMembers" class="admin-list hidden"></section>
+      <section id="adminPhotoReports" class="admin-list hidden"></section>
+      <section id="adminProfileReports" class="admin-list hidden"></section>
+    </main>
+    <div class="toast" id="toast"></div>
+    <script src="/assets/js/photo-modal.js"></script>
+    <script src="/assets/js/theme.js"></script>
+    <script src="/assets/js/admin.js"></script>
+  </body>
+</html>

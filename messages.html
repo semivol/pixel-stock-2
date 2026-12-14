@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="tr">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pixel Stock — Mesajlar</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="/assets/css/app.css"><link rel="stylesheet" href="/assets/css/messages.css"><link rel="stylesheet" href="/assets/css/theme.css"><link rel="stylesheet" href="/assets/css/footer.css"></head>
+<body>
+<header class="messages-topbar"><a class="brand" href="/"><span class="brand-mark"><i></i><i></i><i></i><i></i></span><span>Pixel <b>Stock</b></span></a><nav><a href="/">Keşfet</a><a href="/account.html">Hesabım</a></nav></header>
+<main class="messenger">
+  <aside class="thread-list">
+    <header><h1>Mesajlar</h1><button id="newMessageButton" type="button" aria-label="Yeni mesaj">+</button></header>
+    <div class="thread-search"><input id="conversationSearch" type="search" placeholder="İsim veya kullanıcı adı ara..." aria-label="Sohbetlerde ara" /></div>
+    <div id="conversations"></div>
+  </aside>
+  <section class="chat"><header id="chatHeader"><p>Bir kullanıcı seçin</p></header><div class="chat-body" id="chatBody"><p class="chat-empty">Mesajlaşmaya başla</p></div><form id="sendForm" class="chat-input"><input name="text" maxlength="2000" placeholder="Mesaj yaz..." required><button type="submit">Gönder</button></form></section>
+</main>
+<div class="modal" id="newModal"><button class="modal-backdrop" data-close="newModal"></button><article class="new-card"><button class="modal-close" data-close="newModal">×</button><h2>Yeni Mesaj</h2><label>Kullanıcı adı<input id="peerUsername" placeholder="@kullanici"></label><button id="startChat" type="button">Sohbeti Başlat</button></article></div>
+<div class="toast" id="toast"></div><script src="/assets/js/theme.js"></script><script src="/assets/js/messages.js"></script><script src="/assets/js/footer.js"></script>
+</body>
+</html>

@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pixel Stock — Profil</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/assets/css/app.css" />
+    <link rel="stylesheet" href="/assets/css/profile.css" />
+    <link rel="stylesheet" href="/assets/css/photo-modal.css" />
+    <link rel="stylesheet" href="/assets/css/theme.css" />
+    <link rel="stylesheet" href="/assets/css/footer.css" />
+  </head>
+  <body>
+    <header class="profile-topbar">
+      <a class="brand" href="/"><span class="brand-mark"><i></i><i></i><i></i><i></i></span><span>Pixel <b>Stock</b></span></a>
+      <nav><a href="/">Keşfet</a><a href="/?tab=new">Yeni Görseller</a><a href="/?tab=upload">Fotoğraf Yükle</a></nav>
+    </header>
+    <main>
+      <section class="profile-banner" id="profileBanner">
+      <img class="profile-banner-image" id="profileBannerImage" alt="" />
+      <div class="profile-info">
+        <div class="profile-avatar" id="profileAvatar"></div>
+        <div class="profile-copy">
+          <p id="profileUsername"></p>
+          <h1 id="profileName"></h1>
+          <p id="profileBio"></p>
+          <div class="profile-follow-stats" id="profileFollowStats">
+            <button class="follow-stat-button" type="button" id="followersStatButton"><strong id="followerCount">0</strong> Takipçi</button>
+            <span class="follow-stat-dot" aria-hidden="true">·</span>
+            <button class="follow-stat-button" type="button" id="followingStatButton"><strong id="followingCount">0</strong> Takip Edilen</button>
+          </div>
+        </div>
+        <button class="edit-button hidden" id="followButton" type="button">Takip Et</button>
+        <button class="edit-button hidden" id="reportProfileButton" type="button">Profili Şikayet Et</button>
+      </div>
+      </section>
+      <nav class="profile-tabs" aria-label="Profil sekmeleri">
+        <button class="active" type="button" data-profile-tab="uploaded">Profil Sayfası <span id="uploadedCount">0</span></button>
+        <button type="button" data-profile-tab="saved">Kaydedilenler <span id="savedCount">0</span></button>
+        <button type="button" data-profile-tab="following">Takip Edilenler <span id="followingTabCount">0</span></button>
+        <button class="hidden" type="button" id="manageUploadsTab" data-profile-tab="manage">Yüklenenler <span id="manageUploadsCount">0</span></button>
+        <button class="hidden tab-right-start" type="button" id="editProfileTab" data-profile-tab="edit">Profili Düzenle</button>
+        <button class="hidden" type="button" id="accountProfileTab" data-profile-tab="account">Hesabım</button>
+      </nav>
+      <section class="profile-grid" id="uploadedGrid"></section>
+      <section class="profile-grid hidden" id="savedGrid"></section>
+      <section class="profile-panel hidden" id="followingPanel">
+        <div class="follow-users-grid" id="followingList"></div>
+      </section>
+      <section class="profile-panel hidden" id="manageUploadsPanel">
+        <div class="uploads-list" id="manageUploadsList"></div>
+      </section>
+      <section class="profile-panel hidden" id="editPanel">
+        <article class="edit-card inline-panel-card">
+          <h2>Profili Düzenle</h2>
+          <form id="profileForm" class="edit-form">
+            <label>Profil fotoğrafı<input name="avatar" type="file" accept="image/*" /></label>
+            <div class="crop-editor hidden" id="avatarCropEditor" data-crop-editor="avatar">
+              <canvas aria-label="Profil fotoğrafı kırpma önizlemesi"></canvas>
+              <label>Yakınlaştır<input type="range" min="1" max="3" step="0.01" value="1" data-crop-zoom /></label>
+              <button type="button" data-crop-reset>Sıfırla</button>
+            </div>
+            <div class="image-history" id="avatarHistory"><span>Önceden yüklenenler</span></div>
+            <label>Banner<input name="banner" type="file" accept="image/*" /></label>
+            <div class="crop-editor banner-crop hidden" id="bannerCropEditor" data-crop-editor="banner">
+              <canvas aria-label="Banner kırpma önizlemesi"></canvas>
+              <label>Yakınlaştır<input type="range" min="1" max="3" step="0.01" value="1" data-crop-zoom /></label>
+              <button type="button" data-crop-reset>Sıfırla</button>
+            </div>
+            <div class="image-history banner-history" id="bannerHistory"><span>Önceden yüklenenler</span></div>
+            <label>Ad Soyad<input name="name" type="text" required /></label>
+            <label>Kullanıcı adı<input name="username" type="text" pattern="[A-Za-z0-9_]{3,20}" required /></label>
+            <label>Biyografi<textarea name="bio" rows="3"></textarea></label>
+            <label class="checkbox-label"><input name="savedPublic" type="checkbox" /> Kaydedilenleri profilde göster</label>
+            <label class="checkbox-label"><input name="showName" type="checkbox" /> Ad soyadı profilde göster</label>
+            <button class="save-button" type="submit">Kaydet</button>
+          </form>
+        </article>
+      </section>
+      <section class="profile-panel hidden" id="accountPanel">
+        <article class="account-card inline-panel-card">
+          <h2>Hesap bilgileri</h2>
+          <form id="accountForm">
+            <label>E-posta<input name="email" type="email" required /></label>
+            <label>Kullanıcı adı<input name="username" type="text" pattern="[A-Za-z0-9_]{3,20}" required /></label>
+            <label>Yeni şifre<input name="password" type="password" minlength="6" placeholder="Değiştirmek istemiyorsanız boş bırakın" /></label>
+            <p id="accountError"></p>
+            <button class="save-button" type="submit">Değişiklikleri Kaydet</button>
+          </form>
+          <div class="delete-zone">
+            <h3>Hesabı sil</h3>
+            <p>Bu işlem hesabınızı, yüklediğiniz görselleri, kayıtlarınızı ve mesajlarınızı kalıcı olarak siler.</p>
+            <label class="confirm-label"><input id="deleteConfirm" type="checkbox" /> Hesabımdaki tüm verilerin silineceğini onaylıyorum.</label>
+            <button id="deleteAccount" type="button" disabled>Hesabımı Sil</button>
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <div class="modal" id="followersModal" aria-hidden="true">
+      <button class="modal-backdrop" type="button" data-close="followersModal"></button>
+      <article class="edit-card follow-modal-card" role="dialog" aria-modal="true" aria-labelledby="followersModalTitle">
+        <button class="modal-close" type="button" data-close="followersModal">×</button>
+        <h2 id="followersModalTitle">Takipçiler</h2>
+        <div class="follow-modal-list" id="followersModalList"></div>
+      </article>
+    </div>
+
+    <div class="toast" id="toast"></div>
+    <script src="/assets/js/image-crop.js"></script>
+    <script src="/assets/js/photo-modal.js"></script>
+    <script src="/assets/js/profile.js"></script>
+    <script src="/assets/js/theme.js"></script>
+    <script src="/assets/js/footer.js"></script>
+  </body>
+</html>

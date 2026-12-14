@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pixel Stock — Fotoğraf Yükle</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/assets/css/app.css" />
+    <link rel="stylesheet" href="/assets/css/upload.css" />
+    <link rel="stylesheet" href="/assets/css/theme.css" />
+    <link rel="stylesheet" href="/assets/css/footer.css" />
+  </head>
+  <body>
+    <header class="upload-topbar">
+      <a class="brand" href="/"><span class="brand-mark"><i></i><i></i><i></i><i></i></span><span>Pixel <b>Stock</b></span></a>
+      <nav><a href="/">Keşfet</a><a class="active" href="/upload.html">Fotoğraf Yükle</a></nav>
+    </header>
+    <main>
+      <section class="upload-heading"><p>YENİ İÇERİK</p><h1>Fotoğrafını paylaş</h1></section>
+      <section class="upload-layout">
+        <label class="dropzone" id="dropzone">
+          <input id="imageInput" type="file" accept="image/*" required />
+          <img id="preview" alt="" />
+          <div id="dropCopy"><span>+</span><strong>Fotoğraf seç</strong><small>PNG veya JPG</small></div>
+        </label>
+        <form id="uploadForm" class="upload-form">
+          <label>Başlık<input name="title" type="text" maxlength="100" required /></label>
+          <label>Kategori<select name="category"><option>Doğa</option><option>Plaj</option><option>Şehir</option><option>Portre</option><option>Mimari</option><option>Seyahat</option></select></label>
+          <label>Açıklama<textarea name="description" rows="5" maxlength="500"></textarea></label>
+          <p id="uploadError" class="upload-error"></p>
+          <button class="submit-button" type="submit">Admin Onayına Gönder</button>
+        </form>
+      </section>
+    </main>
+    <div class="toast" id="toast"></div>
+    <script src="/assets/js/upload.js"></script>
+    <script src="/assets/js/theme.js"></script>
+    <script src="/assets/js/footer.js"></script>
+  </body>
+</html>

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pixel Stock — Hesabım</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/css/app.css" />
+  <link rel="stylesheet" href="/assets/css/account.css" />
+  <link rel="stylesheet" href="/assets/css/theme.css" />
+  <link rel="stylesheet" href="/assets/css/footer.css" />
+</head>
+<body>
+  <header class="account-topbar">
+    <a class="brand" href="/"><span class="brand-mark"><i></i><i></i><i></i><i></i></span><span>Pixel <b>Stock</b></span></a>
+    <nav><a href="/">Keşfet</a><a href="/messages.html">Mesajlar</a></nav>
+  </header>
+  <main>
+    <aside><p>AYARLAR</p><h1>Hesabım</h1><a class="active" href="/account.html">Hesap bilgileri</a><a id="profileLink" href="/profile.html">Profilime git</a></aside>
+    <section class="account-card">
+      <h2>Hesap bilgileri</h2>
+      <form id="accountForm">
+        <label>E-posta<input name="email" type="email" required /></label>
+        <label>Kullanıcı adı<input name="username" type="text" pattern="[A-Za-z0-9_]{3,20}" required /></label>
+        <label>Yeni şifre<input name="password" type="password" minlength="6" placeholder="Değiştirmek istemiyorsanız boş bırakın" /></label>
+        <p id="accountError"></p>
+        <button class="save-button" type="submit">Değişiklikleri Kaydet</button>
+      </form>
+      <div class="delete-zone">
+        <h3>Hesabı sil</h3>
+        <p>Bu işlem hesabınızı, yüklediğiniz görselleri, kayıtlarınızı ve mesajlarınızı kalıcı olarak siler.</p>
+        <label class="confirm-label"><input id="deleteConfirm" type="checkbox" /> Hesabımdaki tüm verilerin silineceğini onaylıyorum.</label>
+        <button id="deleteAccount" type="button" disabled>Hesabımı Sil</button>
+      </div>
+    </section>
+  </main>
+  <div class="toast" id="toast"></div>
+  <script src="/assets/js/account.js"></script>
+  <script src="/assets/js/theme.js"></script>
+  <script src="/assets/js/footer.js"></script>
+</body>
+</html>

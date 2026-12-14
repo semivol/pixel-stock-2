@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pixel Stock</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/assets/css/app.css" />
+    <link rel="stylesheet" href="/assets/css/photo-modal.css" />
+    <link rel="stylesheet" href="/assets/css/theme.css" />
+    <link rel="stylesheet" href="/assets/css/footer.css" />
+  </head>
+  <body>
+    <div class="ambient-background" aria-hidden="true">
+      <span class="color-orb orb-coral"></span>
+      <span class="color-orb orb-blue"></span>
+      <span class="color-orb orb-gold"></span>
+      <div class="glass-noise"></div>
+    </div>
+
+    <header class="topbar">
+      <button class="brand" type="button" data-scroll="gallery" aria-label="Pixel Stock ana sayfa">
+        <span class="brand-mark"><i></i><i></i><i></i><i></i></span>
+        <span>Pixel <b>Stock</b></span>
+      </button>
+      <nav class="main-nav" aria-label="Ana navigasyon">
+        <button class="active" id="exploreNav" type="button">Keşfet</button>
+        <button id="newPhotosNav" type="button">Yeni Görseller</button>
+        <button id="uploadNav" type="button">Fotoğraf Yükle</button>
+      </nav>
+      <div class="header-actions">
+        <button class="icon-button theme-toggle" id="themeButton" type="button" aria-label="Temayı değiştir">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
+        </button>
+        <span class="header-divider" aria-hidden="true"></span>
+        <div id="accountArea" class="account-area">
+          <button class="login-button" type="button" data-open-auth="login">Giriş Yap</button>
+          <button class="signup-button" type="button" data-open-auth="signup">Kayıt Ol</button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <p class="eyebrow">YÜKLENENLERDEN SEÇİLENLER</p>
+        <h1>Görselleri keşfet.<br /><em>Yaratıcılığı destekle.</em></h1>
+        <form class="search" id="searchForm" role="search">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+          <input id="searchInput" type="search" placeholder="Görsel veya kategori ara..." />
+          <button type="submit">Ara</button>
+        </form>
+        <div class="filters" id="filters">
+          <button class="filter active" type="button" data-category="Tümü">Tümü</button>
+          <button class="filter" type="button" data-category="Doğa">Doğa</button>
+          <button class="filter" type="button" data-category="Plaj">Plaj</button>
+          <button class="filter" type="button" data-category="Şehir">Şehir</button>
+          <button class="filter" type="button" data-category="Portre">Portre</button>
+          <button class="filter" type="button" data-category="Mimari">Mimari</button>
+          <button class="filter" type="button" data-category="Seyahat">Seyahat</button>
+        </div>
+      </section>
+
+      <section class="gallery-section" id="gallery">
+        <div class="section-heading">
+          <div><p class="eyebrow">YAYINDAKİLER</p><h2>Görsel koleksiyonu</h2></div>
+          <button class="sort-button" type="button" id="sortButton">En yeni <span>↓</span></button>
+        </div>
+        <div class="gallery" id="galleryGrid"></div>
+      </section>
+
+      <section class="upload-section hidden" id="uploadSection">
+        <div class="upload-heading"><p>YENİ İÇERİK</p><h1>Fotoğrafını paylaş</h1></div>
+        <div class="upload-layout">
+          <label class="dropzone" id="dropzone">
+            <input id="imageInput" type="file" accept="image/*" required />
+            <img id="preview" alt="" />
+            <div id="dropCopy"><span>+</span><strong>Fotoğraf seç</strong><small>PNG veya JPG</small></div>
+          </label>
+          <form id="uploadForm" class="upload-form">
+            <label>Başlık<input name="title" type="text" maxlength="100" required /></label>
+            <label>Kategori<select name="category"><option>Doğa</option><option>Plaj</option><option>Şehir</option><option>Portre</option><option>Mimari</option><option>Seyahat</option></select></label>
+            <label>Açıklama<textarea name="description" rows="5" maxlength="500"></textarea></label>
+            <p id="uploadError" class="upload-error"></p>
+            <button class="submit-button" type="submit">Admin Onayına Gönder</button>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <div class="modal" id="authModal" aria-hidden="true">
+      <button class="modal-backdrop" type="button" data-close="authModal"></button>
+      <article class="auth-card" role="dialog" aria-modal="true">
+        <button class="modal-close" type="button" data-close="authModal">×</button>
+        <div class="auth-tabs">
+          <button class="active" type="button" data-auth-tab="login">Giriş Yap</button>
+          <button type="button" data-auth-tab="signup">Kayıt Ol</button>
+        </div>
+        <form id="loginForm" class="auth-form">
+          <h2>Tekrar hoş geldin</h2>
+          <label>Kullanıcı adı veya e-posta<input name="login" type="text" required autocomplete="username" /></label>
+          <label>Şifre<input name="password" type="password" required autocomplete="current-password" /></label>
+          <p class="form-error" id="loginError"></p>
+          <button class="primary-button" type="submit">Devam Et</button>
+        </form>
+        <form id="signupForm" class="auth-form hidden">
+          <h2>Pixel Stock'a katıl</h2>
+          <label>Ad Soyad<input name="name" type="text" required /></label>
+          <label>Kullanıcı adı<input name="username" type="text" required pattern="[A-Za-z0-9_]{3,20}" /></label>
+          <label>E-posta<input name="email" type="email" required /></label>
+          <label>Şifre<input name="password" type="password" minlength="6" required /></label>
+          <p class="form-error" id="signupError"></p>
+          <button class="primary-button" type="submit">Başvur</button>
+          <p class="form-note">Kaydın onaylandıktan sonra aktif olur.</p>
+        </form>
+      </article>
+    </div>
+
+    <div class="modal" id="profileModal" aria-hidden="true">
+      <button class="modal-backdrop" type="button" data-close="profileModal"></button>
+      <article class="profile-card" role="dialog" aria-modal="true">
+        <button class="modal-close" type="button" data-close="profileModal">×</button>
+        <div class="profile-head">
+          <div class="profile-avatar" id="profileAvatarPreview"></div>
+          <div><p>PROFİL</p><h2 id="profileName"></h2></div>
+        </div>
+        <form id="profileForm" class="profile-form">
+          <label>Profil fotoğrafı <input name="avatar" type="file" accept="image/*" /></label>
+          <div class="crop-editor hidden" id="avatarCropEditor" data-crop-editor="avatar">
+            <canvas aria-label="Profil fotoğrafı kırpma önizlemesi"></canvas>
+            <label>Yakınlaştır<input type="range" min="1" max="3" step="0.01" value="1" data-crop-zoom /></label>
+            <button type="button" data-crop-reset>Sıfırla</button>
+          </div>
+          <label>Profil bannerı <input name="banner" type="file" accept="image/*" /></label>
+          <div class="crop-editor banner-crop hidden" id="bannerCropEditor" data-crop-editor="banner">
+            <canvas aria-label="Banner kırpma önizlemesi"></canvas>
+            <label>Yakınlaştır<input type="range" min="1" max="3" step="0.01" value="1" data-crop-zoom /></label>
+            <button type="button" data-crop-reset>Sıfırla</button>
+          </div>
+          <label>Ad Soyad<input name="name" type="text" required /></label>
+          <label>Kullanıcı adı<input name="username" type="text" required /></label>
+          <label>Biyografi<textarea name="bio" rows="3"></textarea></label>
+          <label class="checkbox-label"><input name="savedPublic" type="checkbox" /> Kayıtlı görselleri profilde göster</label>
+          <div class="profile-actions">
+            <button class="primary-button" type="submit">Değişiklikleri Kaydet</button>
+            <button class="danger-button" id="logoutButton" type="button">Çıkış Yap</button>
+          </div>
+    <script src="/assets/js/image-crop.js"></script>
+    <script src="/assets/js/photo-modal.js"></script>
+    <script src="/assets/js/app.js"></script>
+    <script src="/assets/js/theme.js"></script>
+    <script src="/assets/js/footer.js"></script>
+  </body>
+</html>
