@@ -312,7 +312,7 @@ async function initStorage() {
   }
 }
 
-const ALLOWED_CATEGORIES = ["Doğa", "Plaj", "Şehir", "Portre", "Mimari", "Seyahat"];
+const ALLOWED_CATEGORIES = ["Doğa", "Plaj", "Şehir", "Portre", "Mimari", "Seyahat", "Teknoloji", "Sokak"];
 
 function isValidCategory(value) {
   return typeof value === "string" && ALLOWED_CATEGORIES.includes(value.trim());
@@ -872,6 +872,8 @@ function publicPhoto(photo, usersById = null) {
     likeCount: Array.isArray(photo.likes) ? photo.likes.length : 0,
     views: Number(photo.views) || 0,
     downloads: Number(photo.downloads) || 0,
+    exif: photo.exif && typeof photo.exif === "object" ? photo.exif : null,
+    palette: Array.isArray(photo.palette) ? photo.palette : [],
     comments: Array.isArray(photo.comments)
       ? photo.comments
           .filter(comment => comment.status === "approved")
@@ -958,8 +960,310 @@ const BOT_COMMENT_POOL = {
     "Yolculuk ruhunu çok güzel yansıtmışsın.",
     "Keşif hissini veren çok keyifli bir fotoğraf.",
     "Mekanın büyüsünü harika kadrajlamışsın!"
+  ],
+  "Teknoloji": [
+    "Fütüristik atmosfer ve ışık detayları şahane!",
+    "Modern teknoloji estetiğini çok iyi yakalamışsın.",
+    "Neon tonlar ve keskin detaylar harika görünüyor.",
+    "Minimal ve çok şık bir teknoloji karesi!"
+  ],
+  "Sokak": [
+    "Sokak fotoğrafçılığının ruhunu tam yakalamışsın!",
+    "Anlık yakalanan çok güçlü bir sokak hikayesi.",
+    "Işık, gölge ve sokak dokusu muazzam uyumlu.",
+    "35mm tadında çok samimi bir sokak karesi, eline sağlık!"
   ]
 };
+
+const BOT_FIRST_NAMES = [
+  "Emir", "Zeynep", "Mertcan", "Elif", "Kaan", "Defne", "Arda", "Selin",
+  "Kerem", "Beren", "Yusuf", "İrem", "Can", "Ece", "Burak", "Nisa",
+  "Deniz", "Ceren", "Umut", "Melis", "Tuna", "Aslı", "Onur", "Duru",
+  "Alp", "Sude", "Rüzgar", "Nehir", "Eren", "Lina"
+];
+
+const BOT_LAST_NAMES = [
+  "Kaya", "Yılmaz", "Demir", "Şahin", "Çelik", "Yıldız", "Aydın", "Öztürk",
+  "Arslan", "Doğan", "Kılıç", "Aslan", "Çetin", "Kara", "Koç", "Kurt",
+  "Özkan", "Şimşek", "Polat", "Korkmaz", "Yalçın", "Güneş", "Aksoy", "Erdoğan",
+  "Bozkurt", "Sarı", "Ünal", "Taş", "Aktaş", "Bulut"
+];
+
+const BOT_USERNAME_SUFFIXES = ["lens", "vizor", "kare", "kadraj", "raw", "iso", "foto", "shot", "cam", "studio"];
+const BOT_EMAIL_DOMAINS = ["gmail.com", "outlook.com", "icloud.com", "hotmail.com", "proton.me"];
+
+const BOT_CAMERAS = [
+  { camera: "Sony A7 IV", lenses: ["FE 35mm f/1.4 GM", "FE 85mm f/1.8", "FE 24-70mm f/2.8 GM II"] },
+  { camera: "Fujifilm X-T5", lenses: ["XF 23mm f/1.4 R LM WR", "XF 56mm f/1.2 R WR", "XF 16-55mm f/2.8"] },
+  { camera: "Canon EOS R6 Mark II", lenses: ["RF 50mm f/1.2L", "RF 24-70mm f/2.8L", "RF 35mm f/1.8 Macro"] },
+  { camera: "Nikon Z6 II", lenses: ["NIKKOR Z 35mm f/1.8 S", "NIKKOR Z 85mm f/1.8 S", "NIKKOR Z 24-120mm f/4 S"] },
+  { camera: "Leica Q3", lenses: ["Summilux 28mm f/1.7 ASPH"] },
+  { camera: "Sony A7C II", lenses: ["FE 40mm f/2.5 G", "FE 20mm f/1.8 G"] }
+];
+
+const BOT_BIO_TEMPLATES = [
+  ({ city, lens, camera }) => `${city} sokaklarını ve gece neonlarını ${lens} ile yakalıyorum. ${camera} kullanıcısı.`,
+  ({ city, lens, camera }) => `${city} merkezli görsel hikaye anlatıcısı. Doğal ışık, mimari çizgiler ve ${lens} tutkunu. (${camera})`,
+  ({ city, lens, camera }) => `Gün doğumu manzaraları ve minimal kadrajlar üzerine çalışıyorum. ${city} · ${camera} + ${lens}.`,
+  ({ city, lens, camera }) => `Portre ve sokak fotoğrafçılığı odaklı serbest fotoğrafçı. Ekipman: ${camera} / ${lens}. 📍 ${city}`,
+  ({ city, lens, camera }) => `Şehir dokusu, gölgeler ve samimi anlar peşinde. ${camera} ile ${city}'dan kareler paylaşıyorum.`,
+  ({ city, lens, camera }) => `Analog ruhlu dijital çekimler. ${lens} ile renk ve ışık dengesi üzerine denemeler. ${city} · ${camera}.`
+];
+
+const BOT_CITIES = ["İstanbul", "İzmir", "Ankara", "Antalya", "Eskişehir", "Bursa", "Muğla", "Kapadokya", "Trabzon", "Çanakkale"];
+
+const STOCK_CATEGORY_CONFIG = {
+  "Doğa": {
+    keywords: "nature,forest,mountain",
+    titles: [
+      "Sabah Sisi ve Çam Ormanı", "Altın Saatlerde Yayla Manzarası", "Sonbahar Yaprakları ve Patika",
+      "Dağ Zirvesinde İlk Işıklar", "Durgun Göl Yansıması", "Yeşil Vadide Gün Batımı",
+      "Kuzey Ormanında Derin Huzur", "Bulutların Üstünde Zirve", "Şelale Kenarında Serinlik",
+      "Vahşi Doğa ve Sisli Ufuk"
+    ],
+    descriptions: [
+      "Gün doğumunun yumuşak ışığında yakalanmış dingin bir doğa karesi.",
+      "Doğal renk geçişleri ve katmanlı atmosferiyle öne çıkan manzara çekimi.",
+      "Sakinlik ve derinlik hissi veren yüksek çözünürlüklü doğa fotoğrafı."
+    ],
+    tags: ["Doğa", "Manzara", "Orman", "Dağ", "Gün Doğumu", "Doğal Işık"],
+    palettes: [
+      ["#1b4332", "#40916c", "#95d5b2", "#d8f3dc"],
+      ["#283618", "#606c38", "#dda15e", "#fefae0"],
+      ["#0f4c5c", "#3a7d44", "#84a98c", "#cad2c5"]
+    ]
+  },
+  "Mimari": {
+    keywords: "architecture,building,facade",
+    titles: [
+      "Brütalist Beton Geometrisi", "Cam Cephede Gökyüzü Yansıması", "Minimalist Spiral Merdiven",
+      "Tarihi Kemerler ve Gölge Oyunu", "Modern Gökdelen Simetrisi", "Kentsel Çizgiler ve Perspektif",
+      "Beyaz Cephede Öğle Güneşi", "Endüstriyel Çelik ve Işık", "Avluda Geometrik Denge",
+      "Çağdaş Müze Koridoru"
+    ],
+    descriptions: [
+      "Keskin geometrik hatlar ve ışık-gölge dengesi üzerine odaklanan mimari çekim.",
+      "Yapısal simetri ve malzeme dokusunu ön plana çıkaran modern kadraj.",
+      "Doğal güneş açısının cephedeki yansımalarını yakalayan mimari fotoğraf."
+    ],
+    tags: ["Mimari", "Geometri", "Simetri", "Modern", "Yapı", "Perspektif"],
+    palettes: [
+      ["#1d3557", "#457b9d", "#a8dadc", "#f1faee"],
+      ["#2b2d42", "#8d99ae", "#edf2f4", "#d90429"],
+      ["#343a40", "#6c757d", "#ced4da", "#f8f9fa"]
+    ]
+  },
+  "Teknoloji": {
+    keywords: "technology,cyberpunk,computer",
+    titles: [
+      "Neon Işıklar ve Dijital Atmosfer", "Minimalist Çalışma Masası Kurulumu", "Gece Kodlama ve Monitör Işığı",
+      "Fütüristik Veri Merkezi Koridoru", "Makro Devre Kartı Detayları", "Fiber Optik Işık İzleri",
+      "Modern Donanım ve Soğuk Tonlar", "Siber Estetik ve Yansımalar", "Akıllı Şehir Işıkları",
+      "Geleceğin Arayüzü"
+    ],
+    descriptions: [
+      "Soğuk cyan ve neon vurgularla modern teknoloji estetiğini yansıtan kare.",
+      "Yüksek kontrast ve keskin detaylarla kurgulanmış dijital dönem fotoğrafı.",
+      "Minimalist donanım ve ışık oyunlarını bir araya getiren stüdyo çekimi."
+    ],
+    tags: ["Teknoloji", "Dijital", "Neon", "Modern", "Fütüristik", "Kurulum"],
+    palettes: [
+      ["#03045e", "#0077b6", "#00b4d8", "#90e0ef"],
+      ["#10002b", "#3c096c", "#7b2cbf", "#00f5d4"],
+      ["#0d1b2a", "#1b263b", "#415a77", "#778da9"]
+    ]
+  },
+  "Portre": {
+    keywords: "portrait,person,face",
+    titles: [
+      "Doğal Işıkta Samimi Portre", "Altın Saatlerde Pencere Işığı", "Siyah Beyaz Karakter Çalışması",
+      "Şehir Arka Planında Portre", "Yumuşak Bokeh ve Bakış", "Atölyede Sanatçı Portresi",
+      "Sonbahar Tonlarında Portre", "Stüdyo Işığında Silüet", "Rüzgarda Doğal An",
+      "Sıcak Tonlu Yakın Plan"
+    ],
+    descriptions: [
+      "Sığ alan derinliği ve doğal ışıkla duyguyu öne çıkaran portre çalışması.",
+      "Doğal ifadeyi ve ten dokusunu yumuşak geçişlerle yakalayan kare.",
+      "Kontrollü arka plan bulanıklığıyla karakter odaklı portre çekimi."
+    ],
+    tags: ["Portre", "İnsan", "Bokeh", "Doğal Işık", "Stüdyo", "Karakter"],
+    palettes: [
+      ["#3d2c2e", "#8d5b4c", "#d4a373", "#faedcd"],
+      ["#22223b", "#4a4e69", "#9a8c98", "#f2e9e4"],
+      ["#582f0e", "#936639", "#c2c5aa", "#ede0d4"]
+    ]
+  },
+  "Sokak": {
+    keywords: "street,city,night",
+    titles: [
+      "Yağmur Sonrası Sokak Yansımaları", "Gece Tramvayı ve Neonlar", "Eski Mahallede Akşamüstü",
+      "Kalabalığın Ortasında Sessiz An", "Bisikletli ve Uzun Gölgeler", "Kafe Penceresinden Şehir",
+      "Sisli Sabah Sokağı", "Köşe Başında Sıcak Işıklar", "Adımlar ve Kaldırım Taşları",
+      "Gece Pazarında Hareket"
+    ],
+    descriptions: [
+      "Şehrin doğal akışı içinde anlık yakalanmış gerçekçi bir sokak karesi.",
+      "Islak asfalt yansımaları ve gece ışıklarıyla atmosferik sokak fotoğrafı.",
+      "35mm perspektifiyle kentsel yaşamın samimi bir kesiti."
+    ],
+    tags: ["Sokak", "Şehir", "Gece", "Yansıma", "Belgesel", "35mm"],
+    palettes: [
+      ["#0b132b", "#1c2541", "#3a506b", "#f4a261"],
+      ["#14213d", "#fca311", "#e5e5e5", "#000000"],
+      ["#2b2d42", "#ef233c", "#8d99ae", "#edf2f4"]
+    ]
+  },
+  "Plaj": {
+    keywords: "beach,ocean,sunset",
+    titles: [
+      "Turkuaz Koylarda Sabah", "Gün Batımında Altın Kumsal", "Dalgaların Kıyıya Vuruşu",
+      "Palmiyeler Altında Yaz Esintisi", "Ufuk Çizgisinde Sakin Deniz"
+    ],
+    descriptions: [
+      "Berrak deniz tonları ve sıcak gün ışığıyla huzurlu sahil karesi.",
+      "Kıyı şeridindeki renk geçişlerini yakalayan yüksek çözünürlüklü çekim."
+    ],
+    tags: ["Plaj", "Deniz", "Yaz", "Sahil", "Gün Batımı"],
+    palettes: [
+      ["#006d77", "#83c5be", "#edf6f9", "#ffddd2"],
+      ["#023e8a", "#0096c7", "#90e0ef", "#caf0f8"]
+    ]
+  },
+  "Şehir": {
+    keywords: "cityscape,skyline,urban",
+    titles: [
+      "Alacakaranlıkta Şehir Silüeti", "Köprü Işıkları ve Uzun Pozlama", "Tepeden Metropol Manzarası",
+      "Sabah Sisinde Gökdelenler", "Gece Trafiği Işık İzleri"
+    ],
+    descriptions: [
+      "Şehrin ritmini ve ışık dokusunu geniş açıyla yakalayan panoramik kare.",
+      "Mavi saatlerde metropol atmosferini yansıtan kentsel fotoğraf."
+    ],
+    tags: ["Şehir", "Metropol", "Gece", "Uzun Pozlama", "Manzara"],
+    palettes: [
+      ["#0d1b2a", "#1b263b", "#e07a5f", "#f2cc8f"],
+      ["#1d3557", "#457b9d", "#a8dadc", "#e63946"]
+    ]
+  },
+  "Seyahat": {
+    keywords: "travel,adventure,road",
+    titles: [
+      "Bilinmeyene Uzanan Dağ Yolu", "Tarihi Kasabada Sabah Yürüyüşü", "Kıyı Boyunca Yolculuk",
+      "Sıcak Hava Balonları ve Şafak", "Keşif Rotasında Mola"
+    ],
+    descriptions: [
+      "Yolculuk ve keşif duygusunu canlı renklerle aktaran seyahat fotoğrafı.",
+      "Yeni rotalardan ilham veren atmosferik bir an."
+    ],
+    tags: ["Seyahat", "Keşif", "Yolculuk", "Macera", "Manzara"],
+    palettes: [
+      ["#264653", "#2a9d8f", "#e9c46a", "#f4a261"],
+      ["#3d405b", "#e07a5f", "#f2cc8f", "#f4f1de"]
+    ]
+  }
+};
+
+function slugifyAscii(str) {
+  return normalizeTurkishAscii(str).replace(/[^a-z0-9]/g, "");
+}
+
+function generateUniqueBotUsername(firstName, lastName) {
+  const f = slugifyAscii(firstName) || "foto";
+  const l = slugifyAscii(lastName) || "sanat";
+  const suffix = pickRandom(BOT_USERNAME_SUFFIXES);
+  const patterns = [
+    `${f}_${l}`,
+    `${f}.${suffix}`,
+    `${f}_${suffix}`,
+    `${f}.${l}`,
+    `${f}${l.slice(0, 3)}_${suffix}`
+  ];
+  const existing = new Set(db.users.map(u => String(u.username || "").toLowerCase()));
+  for (const candidate of patterns) {
+    const clean = candidate.slice(0, 20);
+    if (clean.length >= 3 && !RESERVED_USERNAMES.has(clean) && !existing.has(clean)) {
+      return clean;
+    }
+  }
+  for (let i = 0; i < 30; i++) {
+    const num = Math.floor(10 + Math.random() * 899);
+    const clean = `${f}_${num}`.slice(0, 20);
+    if (!RESERVED_USERNAMES.has(clean) && !existing.has(clean)) return clean;
+  }
+  return `foto_${crypto.randomBytes(3).toString("hex")}`;
+}
+
+function generateRandomExif() {
+  const kit = pickRandom(BOT_CAMERAS);
+  const lens = pickRandom(kit.lenses);
+  const apertures = ["f/1.4", "f/1.8", "f/2.0", "f/2.8", "f/4.0", "f/5.6", "f/8.0"];
+  const shutters = ["1/60s", "1/125s", "1/250s", "1/500s", "1/1000s", "1/2000s"];
+  const isos = [100, 160, 200, 320, 400, 640, 800, 1250, 1600];
+  const focalMatch = lens.match(/(\d+(?:-\d+)?mm)/i);
+  return {
+    camera: kit.camera,
+    lens,
+    aperture: pickRandom(apertures),
+    shutterSpeed: pickRandom(shutters),
+    iso: pickRandom(isos),
+    focalLength: focalMatch ? focalMatch[1] : "35mm"
+  };
+}
+
+async function fetchAndStoreStockImage(candidateUrls, { folder = "pixel-stock", prefix = "stock", fallbackUrl = "" } = {}) {
+  for (const url of candidateUrls) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 7500);
+      const res = await fetch(url, {
+        redirect: "follow",
+        signal: controller.signal,
+        headers: { "User-Agent": "PixelStock/1.0" }
+      }).finally(() => clearTimeout(timer));
+      if (!res.ok) continue;
+      const contentType = String(res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+      if (!contentType.startsWith("image/")) continue;
+      const arrayBuf = await res.arrayBuffer();
+      const buffer = Buffer.from(arrayBuf);
+      if (buffer.length < 1500 || buffer.length > 10 * 1024 * 1024) continue;
+
+      if (isCloudinaryConfigured()) {
+        try {
+          const dataUrl = `data:${contentType};base64,${buffer.toString("base64")}`;
+          const secureUrl = await uploadDataUrlToCloudinary(dataUrl, {
+            folder,
+            publicId: `${sanitizeUploadPrefix(prefix)}-${Date.now()}-${crypto.randomBytes(3).toString("hex")}`
+          });
+          return { url: secureUrl, storage: "cloudinary" };
+        } catch (err) {
+          console.error("Bot Cloudinary yükleme hatası, yerel depolamaya geçiliyor:", err.message);
+        }
+      }
+
+      await fs.promises.mkdir(uploadsDir, { recursive: true });
+      const ext = IMAGE_EXT_BY_MIME[contentType] || ".jpg";
+      const fileName = `${sanitizeUploadPrefix(prefix)}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}${ext}`;
+      await fs.promises.writeFile(path.join(uploadsDir, fileName), buffer);
+      return { url: `${UPLOADS_URL_PREFIX}${fileName}`, storage: "uploads" };
+    } catch {
+      continue;
+    }
+  }
+  return { url: fallbackUrl || candidateUrls[candidateUrls.length - 1] || "", storage: "remote" };
+}
+
+async function runWithConcurrency(items, limit, worker) {
+  const results = new Array(items.length);
+  let cursor = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (cursor < items.length) {
+      const idx = cursor++;
+      results[idx] = await worker(items[idx], idx);
+    }
+  });
+  await Promise.all(runners);
+  return results;
+}
 
 function pickRandom(list) {
   if (!Array.isArray(list) || !list.length) return null;
@@ -2203,6 +2507,181 @@ async function handleApi(request, response, url) {
   if (url === "/api/bot/overview" && request.method === "GET") {
     if (!isBot(request)) return sendJson(response, 401, { error: "Bot oturumu gerekli." });
     return sendJson(response, 200, buildBotOverview());
+  }
+  if (url === "/api/bot/generate-users" && request.method === "POST") {
+    if (!isBot(request)) return sendJson(response, 401, { error: "Bot oturumu gerekli." });
+    const body = await readJson(request);
+    const count = Math.max(1, Math.min(20, Math.floor(Number(body.count) || 1)));
+    const indices = Array.from({ length: count }, (_, i) => i);
+    const logs = [];
+    const createdUsers = [];
+
+    const existingEmails = new Set(db.users.map(u => String(u.email || "").toLowerCase()));
+
+    const planned = indices.map(() => {
+      const firstName = pickRandom(BOT_FIRST_NAMES);
+      const lastName = pickRandom(BOT_LAST_NAMES);
+      const username = generateUniqueBotUsername(firstName, lastName);
+      const domain = pickRandom(BOT_EMAIL_DOMAINS);
+      let email = `${username.replace(/[^a-z0-9.]/g, "")}@${domain}`;
+      if (existingEmails.has(email)) {
+        email = `${username.replace(/[^a-z0-9]/g, "")}${Math.floor(100 + Math.random() * 899)}@${domain}`;
+      }
+      existingEmails.add(email);
+      const kit = pickRandom(BOT_CAMERAS);
+      const lens = pickRandom(kit.lenses);
+      const city = pickRandom(BOT_CITIES);
+      const bio = pickRandom(BOT_BIO_TEMPLATES)({ city, lens, camera: kit.camera });
+      const seed = `${username}-${crypto.randomBytes(3).toString("hex")}`;
+      const newUser = {
+        id: id("user"),
+        name: `${firstName} ${lastName}`,
+        username,
+        email,
+        ...hashPassword(crypto.randomBytes(12).toString("hex")),
+        bio,
+        avatar: "",
+        banner: "",
+        avatarHistory: [],
+        bannerHistory: [],
+        savedPublic: true,
+        showName: true,
+        blocked: false,
+        followers: [],
+        following: [],
+        status: "approved",
+        isBotGenerated: true,
+        createdAt: Date.now() - Math.floor(Math.random() * 10000)
+      };
+      db.users.push(newUser);
+      return { newUser, seed };
+    });
+
+    await runWithConcurrency(planned, 4, async ({ newUser, seed }) => {
+      const avatarFallback = `https://picsum.photos/seed/av-${encodeURIComponent(seed)}/320/320`;
+      const bannerFallback = `https://picsum.photos/seed/bn-${encodeURIComponent(seed)}/1400/520`;
+      const [avatarRes, bannerRes] = await Promise.all([
+        fetchAndStoreStockImage(
+          [
+            `https://loremflickr.com/320/320/portrait,face?lock=${Math.floor(Math.random() * 99999)}`,
+            avatarFallback
+          ],
+          { folder: "pixel-stock/avatars", prefix: `avatar-${newUser.username}`, fallbackUrl: avatarFallback }
+        ),
+        fetchAndStoreStockImage(
+          [
+            `https://loremflickr.com/1400/520/landscape,aesthetic?lock=${Math.floor(Math.random() * 99999)}`,
+            bannerFallback
+          ],
+          { folder: "pixel-stock/banners", prefix: `banner-${newUser.username}`, fallbackUrl: bannerFallback }
+        )
+      ]);
+      newUser.avatar = avatarRes.url;
+      newUser.banner = bannerRes.url;
+      newUser.avatarHistory = avatarRes.url ? [avatarRes.url] : [];
+      newUser.bannerHistory = bannerRes.url ? [bannerRes.url] : [];
+      createdUsers.push(publicUser(newUser));
+      logs.push({
+        type: "user",
+        actorUsername: newUser.username,
+        actorName: newUser.name,
+        message: `Yeni fotoğrafçı oluşturuldu: ${newUser.name} (@${newUser.username}) — "${newUser.bio}"`,
+        timestamp: Date.now()
+      });
+    });
+
+    await saveDb();
+    return sendJson(response, 201, {
+      ok: true,
+      createdCount: createdUsers.length,
+      createdUsers,
+      logs,
+      ...buildBotOverview()
+    });
+  }
+  if (url === "/api/bot/generate-photos" && request.method === "POST") {
+    if (!isBot(request)) return sendJson(response, 401, { error: "Bot oturumu gerekli." });
+    const body = await readJson(request);
+    const count = Math.max(1, Math.min(30, Math.floor(Number(body.count) || 1)));
+    const requestedCategory = String(body.category || "Tümü").trim();
+    const availableCategories = ["Doğa", "Mimari", "Teknoloji", "Portre", "Sokak", "Plaj", "Şehir", "Seyahat"];
+    const resolvedCategory = requestedCategory === "Tümü" || !STOCK_CATEGORY_CONFIG[requestedCategory]
+      ? "Tümü"
+      : requestedCategory;
+
+    const approvedUsers = db.users.filter(user => user.status === "approved" && !user.blocked);
+    const logs = [];
+    const createdPhotos = [];
+
+    const jobs = Array.from({ length: count }, (_, idx) => {
+      const cat = resolvedCategory === "Tümü"
+        ? availableCategories[idx % availableCategories.length]
+        : resolvedCategory;
+      const cfg = STOCK_CATEGORY_CONFIG[cat] || STOCK_CATEGORY_CONFIG["Doğa"];
+      const owner = pickRandom(approvedUsers);
+      const title = pickRandom(cfg.titles) || `${cat} Karesi`;
+      const description = pickRandom(cfg.descriptions) || "";
+      const shuffledTags = [...cfg.tags].sort(() => Math.random() - 0.5).slice(0, 4);
+      if (!shuffledTags.includes(cat)) shuffledTags.unshift(cat);
+      const exif = generateRandomExif();
+      const palette = pickRandom(cfg.palettes) || ["#0b3d62", "#238fab", "#70c4d4", "#eff8fa"];
+      const lockId = Math.floor(1000 + Math.random() * 98000);
+      const seed = `${slugifyAscii(cat)}-${Date.now()}-${idx}-${crypto.randomBytes(2).toString("hex")}`;
+      return { cat, cfg, owner, title, description, tags: shuffledTags, exif, palette, lockId, seed };
+    });
+
+    await runWithConcurrency(jobs, 4, async job => {
+      const fallbackUrl = `https://picsum.photos/seed/${encodeURIComponent(job.seed)}/1200/800`;
+      const imageRes = await fetchAndStoreStockImage(
+        [
+          `https://loremflickr.com/1200/800/${job.cfg.keywords}?lock=${job.lockId}`,
+          fallbackUrl
+        ],
+        { folder: "pixel-stock", prefix: `stock-${slugifyAscii(job.cat)}`, fallbackUrl }
+      );
+      const newPhoto = {
+        id: id("photo"),
+        title: job.title,
+        category: job.cat,
+        tags: job.tags,
+        description: job.description,
+        exif: job.exif,
+        palette: job.palette,
+        image: imageRes.url,
+        height: 620,
+        status: "approved",
+        ownerId: job.owner ? job.owner.id : "system",
+        createdAt: Date.now() - Math.floor(Math.random() * 3000),
+        likes: [],
+        savedBy: [],
+        comments: [],
+        reports: [],
+        views: 0,
+        downloads: 0,
+        profileVisible: true,
+        isBotGenerated: true
+      };
+      db.photos.push(newPhoto);
+      createdPhotos.push(publicPhoto(newPhoto));
+      const ownerTag = job.owner ? `@${job.owner.username}` : "Pixel Stock";
+      logs.push({
+        type: "photo",
+        actorUsername: job.owner?.username || "",
+        targetId: newPhoto.id,
+        targetTitle: newPhoto.title,
+        message: `${ownerTag} → "${newPhoto.title}" (${newPhoto.category}) yayınlandı · ${job.exif.camera}, ${job.exif.aperture}, ISO ${job.exif.iso}`,
+        timestamp: Date.now()
+      });
+    });
+
+    await saveDb();
+    return sendJson(response, 201, {
+      ok: true,
+      createdCount: createdPhotos.length,
+      createdPhotos,
+      logs,
+      ...buildBotOverview()
+    });
   }
   if (url === "/api/bot/simulate" && request.method === "POST") {
     if (!isBot(request)) return sendJson(response, 401, { error: "Bot oturumu gerekli." });

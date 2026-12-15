@@ -55,109 +55,224 @@
         </article>
       </section>
 
+      <section class="quickstart-banner" aria-label="Siteyi Canlandır Tam Simülasyon">
+        <div class="quickstart-copy">
+          <p class="eyebrow">TAM OTOMASYON • SİTEYİ CANLANDIR</p>
+          <h2>Tek Tıkla Tam Simülasyon</h2>
+          <p class="quickstart-desc">Otomatik Türkçe fotoğrafçılar, EXIF &amp; renk paletli stok fotoğraflar ve gerçekçi etkileşimler üretip anında Keşfet galerisinde yayına alır.</p>
+          <div class="quickstart-progress hidden" id="quickStartProgress">
+            <span class="qs-step" data-qs-step="1">1. 5 Fotoğrafçı</span>
+            <span class="qs-step" data-qs-step="2">2. 15 Fotoğraf</span>
+            <span class="qs-step" data-qs-step="3">3. 40 Etkileşim</span>
+          </div>
+        </div>
+        <button type="button" class="holo-cta quickstart-btn" id="quickStartBtn">
+          <span class="cta-text">Hızlı Başlangıç: 5 Kullanıcı + 15 Fotoğraf + 40 Etkileşim Üret</span>
+        </button>
+      </section>
+
       <div class="bot-workspace">
         <section class="glass-panel control-panel">
-          <div class="panel-head">
-            <div>
-              <p class="eyebrow">ETKİLEŞİM SİMÜLASYONU</p>
-              <h1>Kontrol Merkezi</h1>
-            </div>
-            <div class="preset-group" aria-label="Hızlı ayarlar">
-              <button type="button" class="preset-btn" data-preset="light">Hafif</button>
-              <button type="button" class="preset-btn" data-preset="medium">Orta</button>
-              <button type="button" class="preset-btn" data-preset="boost">Yoğun</button>
-              <button type="button" class="preset-btn" data-preset="reset">Sıfırla</button>
-            </div>
+          <div class="module-tabs" role="tablist" aria-label="Otomasyon modülleri">
+            <button type="button" class="module-tab active" data-module="interact" role="tab" aria-selected="true">Etkileşim Dağıt</button>
+            <button type="button" class="module-tab" data-module="users" role="tab" aria-selected="false">Kullanıcı Üret</button>
+            <button type="button" class="module-tab" data-module="photos" role="tab" aria-selected="false">Fotoğraf Çek</button>
           </div>
 
-          <form id="simulationForm" class="sim-form">
-            <div class="control-block">
-              <label class="block-title">Hedef Seçimi</label>
-              <div class="mode-tabs" role="radiogroup" aria-label="Hedef modu">
-                <button type="button" class="mode-tab active" data-mode="all">Tüm Fotoğraflar</button>
-                <button type="button" class="mode-tab" data-mode="photo">Belirli Fotoğraf</button>
-                <button type="button" class="mode-tab" data-mode="user">Belirli Kullanıcı</button>
+          <!-- MODÜL 1: ETKİLEŞİM SİMÜLASYONU -->
+          <div class="module-pane" data-module-pane="interact">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">ETKİLEŞİM SİMÜLASYONU</p>
+                <h1>Beğeni, Yorum &amp; Takip</h1>
               </div>
-
-              <div class="target-picker hidden" id="photoPickerWrap">
-                <label for="targetPhotoSelect">Fotoğraf Seç</label>
-                <select id="targetPhotoSelect" name="targetPhotoId"></select>
-                <div class="target-preview hidden" id="photoPreviewCard"></div>
-              </div>
-
-              <div class="target-picker hidden" id="userPickerWrap">
-                <label for="targetUserSelect">Kullanıcı Seç</label>
-                <select id="targetUserSelect" name="targetUserId"></select>
-                <div class="target-preview hidden" id="userPreviewCard"></div>
+              <div class="preset-group" aria-label="Hızlı ayarlar">
+                <button type="button" class="preset-btn" data-preset="light">Hafif</button>
+                <button type="button" class="preset-btn" data-preset="medium">Orta</button>
+                <button type="button" class="preset-btn" data-preset="boost">Yoğun</button>
+                <button type="button" class="preset-btn" data-preset="reset">Sıfırla</button>
               </div>
             </div>
 
-            <div class="control-block sliders-block">
-              <label class="block-title">Etkileşim Miktarları</label>
-
-              <div class="metric-row">
-                <div class="metric-label">
-                  <span>Beğeni Sayısı</span>
-                  <small>Gerçek kullanıcı ID'leriyle</small>
+            <form id="simulationForm" class="sim-form">
+              <div class="control-block">
+                <label class="block-title">Hedef Seçimi</label>
+                <div class="mode-tabs" role="radiogroup" aria-label="Hedef modu">
+                  <button type="button" class="mode-tab active" data-mode="all">Tüm Fotoğraflar</button>
+                  <button type="button" class="mode-tab" data-mode="photo">Belirli Fotoğraf</button>
+                  <button type="button" class="mode-tab" data-mode="user">Belirli Kullanıcı</button>
                 </div>
-                <div class="metric-inputs">
-                  <input type="range" id="likesRange" min="0" max="100" value="5" data-sync="likesInput" />
-                  <input type="number" id="likesInput" name="likes" min="0" max="200" value="5" data-sync="likesRange" />
+
+                <div class="target-picker hidden" id="photoPickerWrap">
+                  <label for="targetPhotoSelect">Fotoğraf Seç</label>
+                  <select id="targetPhotoSelect" name="targetPhotoId"></select>
+                  <div class="target-preview hidden" id="photoPreviewCard"></div>
+                </div>
+
+                <div class="target-picker hidden" id="userPickerWrap">
+                  <label for="targetUserSelect">Kullanıcı Seç</label>
+                  <select id="targetUserSelect" name="targetUserId"></select>
+                  <div class="target-preview hidden" id="userPreviewCard"></div>
                 </div>
               </div>
 
-              <div class="metric-row">
-                <div class="metric-label">
-                  <span>Yorum Sayısı</span>
-                  <small>Doğal Türkçe yorum havuzu</small>
+              <div class="control-block sliders-block">
+                <label class="block-title">Etkileşim Miktarları</label>
+
+                <div class="metric-row">
+                  <div class="metric-label">
+                    <span>Beğeni Sayısı</span>
+                    <small>Gerçek kullanıcı ID'leriyle</small>
+                  </div>
+                  <div class="metric-inputs">
+                    <input type="range" id="likesRange" min="0" max="100" value="5" data-sync="likesInput" />
+                    <input type="number" id="likesInput" name="likes" min="0" max="200" value="5" data-sync="likesRange" />
+                  </div>
                 </div>
-                <div class="metric-inputs">
-                  <input type="range" id="commentsRange" min="0" max="50" value="3" data-sync="commentsInput" />
-                  <input type="number" id="commentsInput" name="comments" min="0" max="100" value="3" data-sync="commentsRange" />
+
+                <div class="metric-row">
+                  <div class="metric-label">
+                    <span>Yorum Sayısı</span>
+                    <small>Doğal Türkçe yorum havuzu</small>
+                  </div>
+                  <div class="metric-inputs">
+                    <input type="range" id="commentsRange" min="0" max="50" value="3" data-sync="commentsInput" />
+                    <input type="number" id="commentsInput" name="comments" min="0" max="100" value="3" data-sync="commentsRange" />
+                  </div>
+                </div>
+
+                <div class="metric-row">
+                  <div class="metric-label">
+                    <span>Takip Sayısı</span>
+                    <small>Kullanıcılar arası takip</small>
+                  </div>
+                  <div class="metric-inputs">
+                    <input type="range" id="followsRange" min="0" max="50" value="2" data-sync="followsInput" />
+                    <input type="number" id="followsInput" name="follows" min="0" max="100" value="2" data-sync="followsRange" />
+                  </div>
+                </div>
+
+                <div class="metric-row">
+                  <div class="metric-label">
+                    <span>Görüntülenme Artışı</span>
+                    <small>Fotoğraf görüntülenme sayacı</small>
+                  </div>
+                  <div class="metric-inputs">
+                    <input type="range" id="viewsRange" min="0" max="500" step="5" value="25" data-sync="viewsInput" />
+                    <input type="number" id="viewsInput" name="views" min="0" max="2000" value="25" data-sync="viewsRange" />
+                  </div>
+                </div>
+
+                <div class="metric-row">
+                  <div class="metric-label">
+                    <span>İndirme Artışı</span>
+                    <small>Fotoğraf indirme sayacı</small>
+                  </div>
+                  <div class="metric-inputs">
+                    <input type="range" id="downloadsRange" min="0" max="200" value="8" data-sync="downloadsInput" />
+                    <input type="number" id="downloadsInput" name="downloads" min="0" max="500" value="8" data-sync="downloadsRange" />
+                  </div>
                 </div>
               </div>
 
-              <div class="metric-row">
-                <div class="metric-label">
-                  <span>Takip Sayısı</span>
-                  <small>Kullanıcılar arası takip</small>
-                </div>
-                <div class="metric-inputs">
-                  <input type="range" id="followsRange" min="0" max="50" value="2" data-sync="followsInput" />
-                  <input type="number" id="followsInput" name="follows" min="0" max="100" value="2" data-sync="followsRange" />
-                </div>
-              </div>
+              <p class="form-error" id="simError" role="alert"></p>
 
-              <div class="metric-row">
-                <div class="metric-label">
-                  <span>Görüntülenme Artışı</span>
-                  <small>Fotoğraf görüntülenme sayacı</small>
-                </div>
-                <div class="metric-inputs">
-                  <input type="range" id="viewsRange" min="0" max="500" step="5" value="25" data-sync="viewsInput" />
-                  <input type="number" id="viewsInput" name="views" min="0" max="2000" value="25" data-sync="viewsRange" />
-                </div>
-              </div>
+              <button class="holo-cta" id="startSimulationBtn" type="submit">
+                <span class="cta-text">Etkileşimi Başlat</span>
+              </button>
+            </form>
+          </div>
 
-              <div class="metric-row">
-                <div class="metric-label">
-                  <span>İndirme Artışı</span>
-                  <small>Fotoğraf indirme sayacı</small>
-                </div>
-                <div class="metric-inputs">
-                  <input type="range" id="downloadsRange" min="0" max="200" value="8" data-sync="downloadsInput" />
-                  <input type="number" id="downloadsInput" name="downloads" min="0" max="500" value="8" data-sync="downloadsRange" />
-                </div>
+          <!-- MODÜL 2: OTOMATİK KULLANICI (FOTOĞRAFÇI) OLUŞTURUCU -->
+          <div class="module-pane hidden" data-module-pane="users">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">OTOMATİK PROFİL ÜRETİCİ</p>
+                <h1>Gerçekçi Fotoğrafçı Oluştur</h1>
               </div>
             </div>
 
-            <p class="form-error" id="simError" role="alert"></p>
+            <form id="generateUsersForm" class="sim-form">
+              <div class="control-block">
+                <label class="block-title">Üretim Ayarları</label>
+                <div class="metric-row">
+                  <div class="metric-label">
+                    <span>Oluşturulacak Kullanıcı Sayısı</span>
+                    <small>1 – 20 arası onaylı fotoğrafçı</small>
+                  </div>
+                  <div class="metric-inputs">
+                    <input type="range" id="userCountRange" min="1" max="20" value="5" data-sync="userCountInput" />
+                    <input type="number" id="userCountInput" name="count" min="1" max="20" value="5" data-sync="userCountRange" />
+                  </div>
+                </div>
+                <div class="feature-notes">
+                  <p>• Gerçekçi Türkçe ad-soyad, benzersiz kullanıcı adı (<code>emir_kaya</code>, <code>zeynep.lens</code> vb.) ve e-posta üretir.</p>
+                  <p>• Kamera/lens ekipmanına uygun doğal Türkçe fotoğrafçı biyografisi yazar.</p>
+                  <p>• Otomatik profil fotoğrafı (avatar) ve estetik geniş açılı banner atayıp <code>approved</code> statüsünde kaydeder.</p>
+                </div>
+              </div>
 
-            <button class="holo-cta" id="startSimulationBtn" type="submit">
-              <span class="cta-glow"></span>
-              <span class="cta-text">Etkileşimi Başlat</span>
-            </button>
-          </form>
+              <p class="form-error" id="userGenError" role="alert"></p>
+
+              <button class="holo-cta" id="generateUsersBtn" type="submit">
+                <span class="cta-text">Fotoğrafçıları Oluştur</span>
+              </button>
+            </form>
+          </div>
+
+          <!-- MODÜL 3: OTOMATİK STOK FOTOĞRAF ÇEKİCİ -->
+          <div class="module-pane hidden" data-module-pane="photos">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">İÇERİK DOLDURUCU</p>
+                <h1>Stok Fotoğraf Çek &amp; Yayınla</h1>
+              </div>
+            </div>
+
+            <form id="generatePhotosForm" class="sim-form">
+              <div class="control-block">
+                <label class="block-title">Görsel &amp; Kategori Ayarları</label>
+
+                <div class="metric-row">
+                  <div class="metric-label">
+                    <span>Çekilecek Fotoğraf Sayısı</span>
+                    <small>1 – 30 arası yüksek çözünürlüklü görsel</small>
+                  </div>
+                  <div class="metric-inputs">
+                    <input type="range" id="photoCountRange" min="1" max="30" value="10" data-sync="photoCountInput" />
+                    <input type="number" id="photoCountInput" name="count" min="1" max="30" value="10" data-sync="photoCountRange" />
+                  </div>
+                </div>
+
+                <div class="target-picker">
+                  <label for="stockCategorySelect">Kategori Seçimi</label>
+                  <select id="stockCategorySelect" name="category">
+                    <option value="Tümü">Tümü (Karma Dağıtım)</option>
+                    <option value="Doğa">Doğa</option>
+                    <option value="Mimari">Mimari</option>
+                    <option value="Teknoloji">Teknoloji</option>
+                    <option value="Portre">Portre</option>
+                    <option value="Sokak">Sokak</option>
+                    <option value="Plaj">Plaj</option>
+                    <option value="Şehir">Şehir</option>
+                    <option value="Seyahat">Seyahat</option>
+                  </select>
+                </div>
+
+                <div class="feature-notes">
+                  <p>• Ücretsiz stok görsel kaynaklarından indirip Cloudinary veya <code>assets/uploads/</code> deposuna kaydeder.</p>
+                  <p>• Kategoriye uygun Türkçe başlık, etiketler (<code>tags</code>), rastgele EXIF (Kamera, Diyafram, Enstantane, ISO) ve baskın renk paleti ekler.</p>
+                  <p>• Sistemdeki onaylı kullanıcılara dağıtarak <code>approved</code> olarak hemen yayına alır.</p>
+                </div>
+              </div>
+
+              <p class="form-error" id="photoGenError" role="alert"></p>
+
+              <button class="holo-cta" id="generatePhotosBtn" type="submit">
+                <span class="cta-text">Fotoğrafları Çek ve Yayınla</span>
+              </button>
+            </form>
+          </div>
         </section>
 
         <section class="glass-panel log-panel">
@@ -171,6 +286,8 @@
 
           <div class="log-filters" id="logFilters">
             <button type="button" class="filter-chip active" data-log-filter="all">Tümü</button>
+            <button type="button" class="filter-chip" data-log-filter="user">Kullanıcı</button>
+            <button type="button" class="filter-chip" data-log-filter="photo">Fotoğraf</button>
             <button type="button" class="filter-chip" data-log-filter="like">Beğeni</button>
             <button type="button" class="filter-chip" data-log-filter="comment">Yorum</button>
             <button type="button" class="filter-chip" data-log-filter="follow">Takip</button>
@@ -182,8 +299,8 @@
 
           <div class="log-stream" id="logStream" aria-live="polite">
             <div class="log-empty">
-              <p>Henüz simülasyon başlatılmadı.</p>
-              <small>Soldaki panelden hedef ve etkileşim miktarlarını seçip <strong>Etkileşimi Başlat</strong> butonuna tıklayın.</small>
+              <p>Henüz işlem başlatılmadı.</p>
+              <small>Yukarıdaki <strong>Hızlı Başlangıç</strong> butonunu veya soldaki modülleri kullanarak simülasyonu başlatabilirsiniz.</small>
             </div>
           </div>
         </section>

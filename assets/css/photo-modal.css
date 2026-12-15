@@ -112,6 +112,41 @@
   color: var(--muted, #6a7d85);
 }
 
+.ppm-modal-tech {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.ppm-exif-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted, #5d7d8a);
+  background: rgba(112, 196, 212, 0.12);
+  border: 1px solid var(--line, rgba(8, 42, 67, 0.14));
+}
+
+.ppm-palette-list {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ppm-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  display: inline-block;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
 .ppm-user-link {
   display: inline-flex;
   align-items: center;

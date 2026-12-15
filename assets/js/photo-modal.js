@@ -1,5 +1,5 @@
 (() => {
-  const PHOTO_CATEGORIES = ["Doğa", "Plaj", "Şehir", "Portre", "Mimari", "Seyahat"];
+  const PHOTO_CATEGORIES = ["Doğa", "Plaj", "Şehir", "Sokak", "Portre", "Mimari", "Teknoloji", "Seyahat"];
   let activePhoto = null;
   let activeOptions = {};
   let editTargetPhoto = null;
@@ -248,6 +248,28 @@
       descEl.classList.toggle("hidden", !descText);
     }
 
+    const techEl = document.querySelector("#ppmModalTech");
+    if (techEl) {
+      const exif = activePhoto.exif && typeof activePhoto.exif === "object" ? activePhoto.exif : null;
+      const palette = Array.isArray(activePhoto.palette) ? activePhoto.palette.filter(c => /^#[0-9a-f]{3,8}$/i.test(String(c))) : [];
+      const exifParts = exif
+        ? [exif.camera, exif.aperture, exif.shutterSpeed, exif.iso ? `ISO ${exif.iso}` : ""].filter(Boolean)
+        : [];
+      if (exifParts.length || palette.length) {
+        const exifHtml = exifParts.length
+          ? `<span class="ppm-exif-pill">${escapeHtml(exifParts.join(" · "))}</span>`
+          : "";
+        const paletteHtml = palette.length
+          ? `<span class="ppm-palette-list" aria-label="Baskın renk paleti">${palette.map(hex => `<i class="ppm-swatch" style="background:${escapeHtml(hex)}" title="${escapeHtml(hex)}"></i>`).join("")}</span>`
+          : "";
+        techEl.innerHTML = `${exifHtml}${paletteHtml}`;
+        techEl.classList.remove("hidden");
+      } else {
+        techEl.innerHTML = "";
+        techEl.classList.add("hidden");
+      }
+    }
+
     const editBtn = document.querySelector("#ppmEditPhoto");
     if (editBtn) {
       const showFullEdit = Boolean(activeOptions.canEdit);
@@ -321,6 +343,7 @@
                 <time id="ppmModalDate"></time>
                 <span id="ppmModalOwner" class="hidden"></span>
               </div>
+              <div id="ppmModalTech" class="ppm-modal-tech hidden"></div>
             </div>
             <div class="photo-actions">
               <button type="button" id="ppmEditPhoto" class="hidden" aria-label="Fotoğrafı düzenle">Düzenle</button>
