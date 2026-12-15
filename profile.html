@@ -20,23 +20,27 @@
       <nav><a href="/">Keşfet</a><a href="/?tab=new">Yeni Görseller</a><a href="/?tab=upload">Fotoğraf Yükle</a></nav>
     </header>
     <main>
-      <section class="profile-banner" id="profileBanner">
-      <img class="profile-banner-image" id="profileBannerImage" alt="" />
-      <div class="profile-info">
-        <div class="profile-avatar" id="profileAvatar"></div>
-        <div class="profile-copy">
-          <p id="profileUsername"></p>
-          <h1 id="profileName"></h1>
-          <p id="profileBio"></p>
-          <div class="profile-follow-stats" id="profileFollowStats">
-            <button class="follow-stat-button" type="button" id="followersStatButton"><strong id="followerCount">0</strong> Takipçi</button>
-            <span class="follow-stat-dot" aria-hidden="true">·</span>
-            <button class="follow-stat-button" type="button" id="followingStatButton"><strong id="followingCount">0</strong> Takip Edilen</button>
+      <section class="profile-hero">
+        <div class="profile-banner" id="profileBanner">
+          <img class="profile-banner-image" id="profileBannerImage" alt="" />
+        </div>
+        <div class="profile-info">
+          <div class="profile-avatar" id="profileAvatar"></div>
+          <div class="profile-copy">
+            <p id="profileUsername"></p>
+            <h1 id="profileName"></h1>
+            <p id="profileBio"></p>
+            <div class="profile-follow-stats" id="profileFollowStats">
+              <button class="follow-stat-button" type="button" id="followersStatButton"><strong id="followerCount">0</strong> Takipçi</button>
+              <span class="follow-stat-dot" aria-hidden="true">·</span>
+              <button class="follow-stat-button" type="button" id="followingStatButton"><strong id="followingCount">0</strong> Takip Edilen</button>
+            </div>
+          </div>
+          <div class="profile-actions-group">
+            <button class="edit-button hidden" id="followButton" type="button">Takip Et</button>
+            <button class="edit-button hidden" id="reportProfileButton" type="button">Profili Şikayet Et</button>
           </div>
         </div>
-        <button class="edit-button hidden" id="followButton" type="button">Takip Et</button>
-        <button class="edit-button hidden" id="reportProfileButton" type="button">Profili Şikayet Et</button>
-      </div>
       </section>
       <nav class="profile-tabs" aria-label="Profil sekmeleri">
         <button class="active" type="button" data-profile-tab="uploaded">Profil Sayfası <span id="uploadedCount">0</span></button>

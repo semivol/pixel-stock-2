@@ -63,16 +63,16 @@ async function loadProfile() {
   document.querySelector("#profileBio").textContent = user.bio || "Henüz biyografi eklenmemiş.";
   const banner = document.querySelector("#profileBanner");
   const bannerImage = document.querySelector("#profileBannerImage");
+  banner.style.aspectRatio = "";
   if (user.banner) {
-    bannerImage.onload = () => applyBannerContrast(user.banner);
+    bannerImage.onload = () => syncBannerFraming(banner, bannerImage);
     bannerImage.onerror = () => {
       bannerImage.removeAttribute("src");
-      applyBannerContrast("");
+      banner.style.aspectRatio = "";
     };
     bannerImage.src = user.banner;
   } else {
     bannerImage.removeAttribute("src");
-    applyBannerContrast("");
   }
   banner.style.background = "linear-gradient(135deg,#082a43,#3aa6b9)";
   const avatar = document.querySelector("#profileAvatar");
@@ -506,34 +506,16 @@ document.querySelector("#deleteAccount")?.addEventListener("click", async () => 
   }
 });
 
-function applyBannerContrast(source) {
-  const info = document.querySelector(".profile-info");
-  info.classList.remove("banner-light", "banner-dark");
-  if (!source) {
-    info.classList.add("banner-dark");
-    return;
+function syncBannerFraming(banner, bannerImage) {
+  if (!banner || !bannerImage) return;
+  banner.style.aspectRatio = "";
+  const width = bannerImage.naturalWidth || 0;
+  const height = bannerImage.naturalHeight || 0;
+  if (!width || !height) return;
+  const ratio = width / height;
+  if (ratio > 3.4) {
+    banner.style.aspectRatio = `${Math.min(ratio, 5).toFixed(3)} / 1`;
   }
-  const image = new Image();
-  image.crossOrigin = "anonymous";
-  image.onload = () => {
-    try {
-      const canvas = document.createElement("canvas");
-      canvas.width = 20;
-      canvas.height = 20;
-      const context = canvas.getContext("2d");
-      context.drawImage(image, 0, 0, 20, 20);
-      const pixels = context.getImageData(0, 0, 20, 20).data;
-      let luminance = 0;
-      for (let i = 0; i < pixels.length; i += 4) {
-        luminance += (pixels[i] * 299 + pixels[i + 1] * 587 + pixels[i + 2] * 114) / 1000;
-      }
-      luminance /= pixels.length / 4;
-      info.classList.add(luminance < 145 ? "banner-dark" : "banner-light");
-    } catch {
-      info.classList.add("banner-dark");
-    }
-  };
-  image.src = source;
 }
 
 document.querySelector("#followingStatButton")?.addEventListener("click", () => {

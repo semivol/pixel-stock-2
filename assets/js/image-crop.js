@@ -47,8 +47,8 @@ window.PixelCrop = (function () {
     let lastX = 0;
     let lastY = 0;
 
-    const targetWidth = options.type === "banner" ? 1500 : 512;
-    const targetHeight = options.type === "banner" ? 300 : 512;
+    const targetWidth = options.type === "banner" ? 1600 : 512;
+    const targetHeight = options.type === "banner" ? 600 : 512;
 
     function getLayout(width, height) {
       const base = Math.max(width / image.naturalWidth, height / image.naturalHeight);

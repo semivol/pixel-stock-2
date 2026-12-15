@@ -19,7 +19,7 @@ button, input, textarea, select { font: inherit; }
 button { cursor: pointer; }
 .crop-editor { display:grid; gap:8px; padding:10px; border:1px solid var(--line); border-radius:10px; background:var(--surface); }
 .crop-editor canvas { width:min(220px,100%); aspect-ratio:1 / 1; height:auto; margin:auto; border-radius:50%; background:#dbeaec; cursor:grab; touch-action:none; }
-.crop-editor.banner-crop canvas { width:min(450px,100%); aspect-ratio:5 / 1; height:auto; border-radius:8px; }
+.crop-editor.banner-crop canvas { width:min(480px,100%); aspect-ratio:8 / 3; height:auto; border-radius:10px; }
 .crop-editor label { grid-template-columns:auto 1fr; align-items:center; }
 .crop-editor label input { width:100%; }
 .crop-editor button { justify-self:start; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--text); padding:7px 10px; font-weight:700; }
