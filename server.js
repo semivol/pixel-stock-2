@@ -2552,7 +2552,7 @@ async function handleApi(request, response, url) {
   if (url === "/api/bot/generate-users" && request.method === "POST") {
     if (!isBot(request)) return sendJson(response, 401, { error: "Bot oturumu gerekli." });
     const body = await readJson(request);
-    const count = Math.max(1, Math.min(20, Math.floor(Number(body.count) || 1)));
+    const count = Math.max(1, Math.floor(Number(body.count) || 1));
     const indices = Array.from({ length: count }, (_, i) => i);
     const logs = [];
     const createdUsers = [];
@@ -2564,9 +2564,10 @@ async function handleApi(request, response, url) {
       const lastName = pickRandom(BOT_LAST_NAMES);
       const username = generateUniqueBotUsername(firstName, lastName);
       const domain = pickRandom(BOT_EMAIL_DOMAINS);
-      let email = `${username.replace(/[^a-z0-9.]/g, "")}@${domain}`;
-      if (existingEmails.has(email)) {
-        email = `${username.replace(/[^a-z0-9]/g, "")}${Math.floor(100 + Math.random() * 899)}@${domain}`;
+      const baseLocal = username.replace(/[^a-z0-9.]/g, "") || "foto";
+      let email = `${baseLocal}@${domain}`;
+      while (existingEmails.has(email)) {
+        email = `${baseLocal}${crypto.randomBytes(2).toString("hex")}@${domain}`;
       }
       existingEmails.add(email);
       const kit = pickRandom(BOT_CAMERAS);
@@ -2598,7 +2599,7 @@ async function handleApi(request, response, url) {
       return { newUser, seed };
     });
 
-    await runWithConcurrency(planned, 4, async ({ newUser, seed }) => {
+    await runWithConcurrency(planned, 6, async ({ newUser, seed }) => {
       const avatarFallback = `https://picsum.photos/seed/av-${encodeURIComponent(seed)}/320/320`;
       const bannerFallback = `https://picsum.photos/seed/bn-${encodeURIComponent(seed)}/1400/520`;
       const [avatarRes, bannerRes] = await Promise.all([
@@ -2643,7 +2644,7 @@ async function handleApi(request, response, url) {
   if (url === "/api/bot/generate-photos" && request.method === "POST") {
     if (!isBot(request)) return sendJson(response, 401, { error: "Bot oturumu gerekli." });
     const body = await readJson(request);
-    const count = Math.max(1, Math.min(30, Math.floor(Number(body.count) || 1)));
+    const count = Math.max(1, Math.floor(Number(body.count) || 1));
     const requestedCategory = String(body.category || "Tümü").trim();
     const availableCategories = ["Doğa", "Mimari", "Teknoloji", "Portre", "Sokak", "Plaj", "Şehir", "Seyahat"];
     const resolvedCategory = requestedCategory === "Tümü" || !STOCK_CATEGORY_CONFIG[requestedCategory]
@@ -2671,7 +2672,7 @@ async function handleApi(request, response, url) {
       return { cat, cfg, owner, title, description, tags: shuffledTags, exif, palette, lockId, seed };
     });
 
-    await runWithConcurrency(jobs, 4, async job => {
+    await runWithConcurrency(jobs, 6, async job => {
       const fallbackUrl = `https://picsum.photos/seed/${encodeURIComponent(job.seed)}/1200/800`;
       const imageRes = await fetchAndStoreStockImage(
         [
@@ -2730,12 +2731,15 @@ async function handleApi(request, response, url) {
     const targetMode = ["all", "photo", "user"].includes(body.targetMode) ? body.targetMode : "all";
     const targetPhotoId = String(body.targetPhotoId || "").trim();
     const targetUserId = String(body.targetUserId || "").trim();
-    const clampCount = (val, max) => Math.max(0, Math.min(max, Math.floor(Number(val) || 0)));
-    const likeCountReq = clampCount(body.likes, 200);
-    const commentCountReq = clampCount(body.comments, 100);
-    const followCountReq = clampCount(body.follows, 100);
-    const viewCountReq = clampCount(body.views, 2000);
-    const downloadCountReq = clampCount(body.downloads, 500);
+    const parseCount = val => {
+      const n = Math.floor(Number(val));
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    };
+    const likeCountReq = parseCount(body.likes);
+    const commentCountReq = parseCount(body.comments);
+    const followCountReq = parseCount(body.follows);
+    const viewCountReq = parseCount(body.views);
+    const downloadCountReq = parseCount(body.downloads);
 
     if (likeCountReq + commentCountReq + followCountReq + viewCountReq + downloadCountReq === 0) {
       return sendJson(response, 400, { error: "En az bir etkileşim miktarı 0'dan büyük olmalıdır." });
@@ -2916,19 +2920,48 @@ async function handleApi(request, response, url) {
       }
     }
 
+    const distributeAcrossPhotos = (total, photos) => {
+      const buckets = new Map();
+      if (!photos.length || total <= 0) return buckets;
+      if (photos.length === 1) {
+        buckets.set(photos[0], total);
+        return buckets;
+      }
+      if (total <= 2000) {
+        for (let i = 0; i < total; i++) {
+          const photo = pickRandom(photos);
+          buckets.set(photo, (buckets.get(photo) || 0) + 1);
+        }
+        return buckets;
+      }
+      const weights = photos.map(() => 0.4 + Math.random() * 1.2);
+      const weightSum = weights.reduce((acc, w) => acc + w, 0);
+      let assigned = 0;
+      photos.forEach((photo, idx) => {
+        const share = Math.floor((total * weights[idx]) / weightSum);
+        if (share > 0) {
+          buckets.set(photo, share);
+          assigned += share;
+        }
+      });
+      let remainder = total - assigned;
+      while (remainder > 0) {
+        const photo = pickRandom(photos);
+        buckets.set(photo, (buckets.get(photo) || 0) + 1);
+        remainder -= 1;
+      }
+      return buckets;
+    };
+
     if (viewCountReq > 0) {
       if (!targetPhotos.length) {
         logs.push({ type: "info", message: "Görüntülenme artırılacak onaylı fotoğraf bulunamadı.", timestamp: Date.now() });
       } else {
-        const viewBuckets = new Map();
-        for (let i = 0; i < viewCountReq; i++) {
-          const photo = pickRandom(targetPhotos);
-          photo.views = (Number(photo.views) || 0) + 1;
-          viewBuckets.set(photo, (viewBuckets.get(photo) || 0) + 1);
-          summary.views += 1;
-          mutated = true;
-        }
+        const viewBuckets = distributeAcrossPhotos(viewCountReq, targetPhotos);
         viewBuckets.forEach((delta, photo) => {
+          photo.views = (Number(photo.views) || 0) + delta;
+          summary.views += delta;
+          mutated = true;
           logs.push({
             type: "view",
             targetId: photo.id,
@@ -2945,15 +2978,11 @@ async function handleApi(request, response, url) {
       if (!targetPhotos.length) {
         logs.push({ type: "info", message: "İndirme artırılacak onaylı fotoğraf bulunamadı.", timestamp: Date.now() });
       } else {
-        const dlBuckets = new Map();
-        for (let i = 0; i < downloadCountReq; i++) {
-          const photo = pickRandom(targetPhotos);
-          photo.downloads = (Number(photo.downloads) || 0) + 1;
-          dlBuckets.set(photo, (dlBuckets.get(photo) || 0) + 1);
-          summary.downloads += 1;
-          mutated = true;
-        }
+        const dlBuckets = distributeAcrossPhotos(downloadCountReq, targetPhotos);
         dlBuckets.forEach((delta, photo) => {
+          photo.downloads = (Number(photo.downloads) || 0) + delta;
+          summary.downloads += delta;
+          mutated = true;
           logs.push({
             type: "download",
             targetId: photo.id,
@@ -2967,10 +2996,20 @@ async function handleApi(request, response, url) {
     }
 
     if (mutated) await saveDb();
+    const responseLogs = logs.length > 300
+      ? [
+          ...logs.slice(-250),
+          {
+            type: "info",
+            message: `Toplam ${logs.length} işlem kaydı üretildi (performans için son 250 kayıt gösteriliyor).`,
+            timestamp: Date.now()
+          }
+        ]
+      : logs;
     return sendJson(response, 200, {
       ok: true,
       summary,
-      logs,
+      logs: responseLogs,
       ...buildBotOverview()
     });
   }

@@ -215,14 +215,39 @@
 
   async function appendLogsAnimated(entries) {
     if (!Array.isArray(entries) || !entries.length) return;
-    const delayMs = entries.length > 35 ? 22 : 55;
+    if (entries.length > 60) {
+      const frag = document.createDocumentFragment();
+      entries.forEach(entry => {
+        allLogs.unshift(entry);
+      });
+      if (allLogs.length > 500) allLogs = allLogs.slice(0, 500);
+      logCountEl.textContent = allLogs.length;
+      const empty = logStreamEl.querySelector(".log-empty");
+      if (empty) empty.remove();
+      for (let i = entries.length - 1; i >= 0; i--) {
+        const entry = entries[i];
+        if (activeLogFilter === "all" || activeLogFilter === entry.type) {
+          frag.appendChild(createLogElement(entry));
+        }
+      }
+      logStreamEl.prepend(frag);
+      while (logStreamEl.children.length > 500) {
+        logStreamEl.lastElementChild?.remove();
+      }
+      return;
+    }
+    const delayMs = entries.length > 35 ? 18 : 45;
     for (const entry of entries) {
       allLogs.unshift(entry);
+      if (allLogs.length > 500) allLogs.pop();
       logCountEl.textContent = allLogs.length;
       if (activeLogFilter === "all" || activeLogFilter === entry.type) {
         const empty = logStreamEl.querySelector(".log-empty");
         if (empty) empty.remove();
         logStreamEl.prepend(createLogElement(entry));
+        while (logStreamEl.children.length > 500) {
+          logStreamEl.lastElementChild?.remove();
+        }
       }
       await new Promise(resolve => setTimeout(resolve, delayMs));
     }
@@ -341,11 +366,11 @@
       targetMode,
       targetPhotoId: photoSelect.value,
       targetUserId: userSelect.value,
-      likes: Number(document.querySelector("#likesInput").value) || 0,
-      comments: Number(document.querySelector("#commentsInput").value) || 0,
-      follows: Number(document.querySelector("#followsInput").value) || 0,
-      views: Number(document.querySelector("#viewsInput").value) || 0,
-      downloads: Number(document.querySelector("#downloadsInput").value) || 0
+      likes: Math.max(0, Math.floor(Number(document.querySelector("#likesInput").value) || 0)),
+      comments: Math.max(0, Math.floor(Number(document.querySelector("#commentsInput").value) || 0)),
+      follows: Math.max(0, Math.floor(Number(document.querySelector("#followsInput").value) || 0)),
+      views: Math.max(0, Math.floor(Number(document.querySelector("#viewsInput").value) || 0)),
+      downloads: Math.max(0, Math.floor(Number(document.querySelector("#downloadsInput").value) || 0))
     };
 
     setBusy(true, startBtn, "Etkileşimler İşleniyor...");
@@ -374,7 +399,7 @@
     event.preventDefault();
     if (isBusy) return;
     userGenErrorEl.textContent = "";
-    const count = Math.max(1, Math.min(20, Number(document.querySelector("#userCountInput").value) || 1));
+    const count = Math.max(1, Math.floor(Number(document.querySelector("#userCountInput").value) || 1));
 
     setBusy(true, generateUsersBtn, `${count} Fotoğrafçı Oluşturuluyor...`);
     try {
@@ -401,7 +426,7 @@
     event.preventDefault();
     if (isBusy) return;
     photoGenErrorEl.textContent = "";
-    const count = Math.max(1, Math.min(30, Number(document.querySelector("#photoCountInput").value) || 1));
+    const count = Math.max(1, Math.floor(Number(document.querySelector("#photoCountInput").value) || 1));
     const category = document.querySelector("#stockCategorySelect").value || "Tümü";
 
     setBusy(true, generatePhotosBtn, `${count} Stok Fotoğraf İndiriliyor...`);

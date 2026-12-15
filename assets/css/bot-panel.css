@@ -659,7 +659,7 @@ button {
 
 .metric-inputs {
   display: grid;
-  grid-template-columns: 1fr 78px;
+  grid-template-columns: 1fr 104px;
   align-items: center;
   gap: 12px;
 }
