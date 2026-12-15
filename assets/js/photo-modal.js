@@ -234,7 +234,12 @@
     }
     document.querySelector("#ppmModalCategory").textContent = activePhoto.category || "";
     document.querySelector("#ppmModalTitle").textContent = activePhoto.title || "";
-    document.querySelector("#ppmModalDate").textContent = formatDate(activePhoto.createdAt);
+    const dateParts = [formatDate(activePhoto.createdAt)].filter(Boolean);
+    const viewCount = Number(activePhoto.views) || 0;
+    const downloadCount = Number(activePhoto.downloads) || 0;
+    if (viewCount > 0) dateParts.push(`${viewCount} görüntülenme`);
+    if (downloadCount > 0) dateParts.push(`${downloadCount} indirme`);
+    document.querySelector("#ppmModalDate").textContent = dateParts.join(" · ");
 
     const descEl = document.querySelector("#ppmModalDescription");
     const descText = String(activePhoto.description || "").trim();
@@ -506,6 +511,16 @@
     document.querySelector("#ppmDownloadPhoto").addEventListener("click", async () => {
       const fullUrl = activePhoto?.imageUrl || activePhoto?.image;
       if (!fullUrl) return;
+      if (activePhoto?.id) {
+        apiRequest(`/api/photos/${encodeURIComponent(activePhoto.id)}/download`, { method: "POST" })
+          .then(data => {
+            if (activePhoto && typeof data.downloads === "number") {
+              activePhoto.downloads = data.downloads;
+              syncModalUi();
+            }
+          })
+          .catch(() => {});
+      }
       const baseName = (activePhoto.title || "pixel-stock").replace(/[^a-z0-9]+/gi, "-").toLowerCase() || "pixel-stock";
       if (fullUrl.startsWith("data:")) {
         const mimeMatch = fullUrl.match(/^data:image\/([a-z0-9+]+);/i);
@@ -664,6 +679,16 @@
       activeOptions = options;
       syncModalUi();
       setModalState("ppmImageModal", true);
+      if (photo.id && photo.status === "approved") {
+        apiRequest(`/api/photos/${encodeURIComponent(photo.id)}/view`, { method: "POST" })
+          .then(data => {
+            if (activePhoto && activePhoto.id === photo.id && typeof data.views === "number") {
+              activePhoto.views = data.views;
+              syncModalUi();
+            }
+          })
+          .catch(() => {});
+      }
     },
     openEdit(photo, options = {}) {
       if (typeof options.showToast === "function") {

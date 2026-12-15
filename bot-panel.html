@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Pixel Stock — Bot Kontrol Paneli</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/assets/css/bot-panel.css" />
+  </head>
+  <body>
+    <div class="holo-bg" aria-hidden="true">
+      <span class="holo-orb orb-1"></span>
+      <span class="holo-orb orb-2"></span>
+      <span class="holo-orb orb-3"></span>
+      <div class="holo-grid"></div>
+    </div>
+
+    <header class="bot-topbar">
+      <div class="bot-brand">
+        <span class="brand-mark"><i></i><i></i><i></i><i></i></span>
+        <div>
+          <span class="brand-title">Pixel <b>Stock</b></span>
+          <span class="brand-sub">BOT KONTROL PANELİ</span>
+        </div>
+      </div>
+
+      <div class="bot-topbar-actions">
+        <span class="status-pill"><i class="pulse-dot"></i> Sistem Aktif</span>
+        <button class="ghost-btn" id="refreshOverviewBtn" type="button">Verileri Yenile</button>
+        <button class="logout-btn" id="botLogoutBtn" type="button">Güvenli Çıkış</button>
+      </div>
+    </header>
+
+    <main class="bot-shell">
+      <section class="stats-grid" aria-label="Genel istatistikler">
+        <article class="stat-card">
+          <span class="stat-label">Onaylı Fotoğraf</span>
+          <strong class="stat-value" id="statPhotos">0</strong>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Gerçek Kullanıcı</span>
+          <strong class="stat-value" id="statUsers">0</strong>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Beğeni / Yorum</span>
+          <strong class="stat-value"><span id="statLikes">0</span> <small>/</small> <span id="statComments">0</span></strong>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Görüntülenme / İndirme</span>
+          <strong class="stat-value"><span id="statViews">0</span> <small>/</small> <span id="statDownloads">0</span></strong>
+        </article>
+      </section>
+
+      <div class="bot-workspace">
+        <section class="glass-panel control-panel">
+          <div class="panel-head">
+            <div>
+              <p class="eyebrow">ETKİLEŞİM SİMÜLASYONU</p>
+              <h1>Kontrol Merkezi</h1>
+            </div>
+            <div class="preset-group" aria-label="Hızlı ayarlar">
+              <button type="button" class="preset-btn" data-preset="light">Hafif</button>
+              <button type="button" class="preset-btn" data-preset="medium">Orta</button>
+              <button type="button" class="preset-btn" data-preset="boost">Yoğun</button>
+              <button type="button" class="preset-btn" data-preset="reset">Sıfırla</button>
+            </div>
+          </div>
+
+          <form id="simulationForm" class="sim-form">
+            <div class="control-block">
+              <label class="block-title">Hedef Seçimi</label>
+              <div class="mode-tabs" role="radiogroup" aria-label="Hedef modu">
+                <button type="button" class="mode-tab active" data-mode="all">Tüm Fotoğraflar</button>
+                <button type="button" class="mode-tab" data-mode="photo">Belirli Fotoğraf</button>
+                <button type="button" class="mode-tab" data-mode="user">Belirli Kullanıcı</button>
+              </div>
+
+              <div class="target-picker hidden" id="photoPickerWrap">
+                <label for="targetPhotoSelect">Fotoğraf Seç</label>
+                <select id="targetPhotoSelect" name="targetPhotoId"></select>
+                <div class="target-preview hidden" id="photoPreviewCard"></div>
+              </div>
+
+              <div class="target-picker hidden" id="userPickerWrap">
+                <label for="targetUserSelect">Kullanıcı Seç</label>
+                <select id="targetUserSelect" name="targetUserId"></select>
+                <div class="target-preview hidden" id="userPreviewCard"></div>
+              </div>
+            </div>
+
+            <div class="control-block sliders-block">
+              <label class="block-title">Etkileşim Miktarları</label>
+
+              <div class="metric-row">
+                <div class="metric-label">
+                  <span>Beğeni Sayısı</span>
+                  <small>Gerçek kullanıcı ID'leriyle</small>
+                </div>
+                <div class="metric-inputs">
+                  <input type="range" id="likesRange" min="0" max="100" value="5" data-sync="likesInput" />
+                  <input type="number" id="likesInput" name="likes" min="0" max="200" value="5" data-sync="likesRange" />
+                </div>
+              </div>
+
+              <div class="metric-row">
+                <div class="metric-label">
+                  <span>Yorum Sayısı</span>
+                  <small>Doğal Türkçe yorum havuzu</small>
+                </div>
+                <div class="metric-inputs">
+                  <input type="range" id="commentsRange" min="0" max="50" value="3" data-sync="commentsInput" />
+                  <input type="number" id="commentsInput" name="comments" min="0" max="100" value="3" data-sync="commentsRange" />
+                </div>
+              </div>
+
+              <div class="metric-row">
+                <div class="metric-label">
+                  <span>Takip Sayısı</span>
+                  <small>Kullanıcılar arası takip</small>
+                </div>
+                <div class="metric-inputs">
+                  <input type="range" id="followsRange" min="0" max="50" value="2" data-sync="followsInput" />
+                  <input type="number" id="followsInput" name="follows" min="0" max="100" value="2" data-sync="followsRange" />
+                </div>
+              </div>
+
+              <div class="metric-row">
+                <div class="metric-label">
+                  <span>Görüntülenme Artışı</span>
+                  <small>Fotoğraf görüntülenme sayacı</small>
+                </div>
+                <div class="metric-inputs">
+                  <input type="range" id="viewsRange" min="0" max="500" step="5" value="25" data-sync="viewsInput" />
+                  <input type="number" id="viewsInput" name="views" min="0" max="2000" value="25" data-sync="viewsRange" />
+                </div>
+              </div>
+
+              <div class="metric-row">
+                <div class="metric-label">
+                  <span>İndirme Artışı</span>
+                  <small>Fotoğraf indirme sayacı</small>
+                </div>
+                <div class="metric-inputs">
+                  <input type="range" id="downloadsRange" min="0" max="200" value="8" data-sync="downloadsInput" />
+                  <input type="number" id="downloadsInput" name="downloads" min="0" max="500" value="8" data-sync="downloadsRange" />
+                </div>
+              </div>
+            </div>
+
+            <p class="form-error" id="simError" role="alert"></p>
+
+            <button class="holo-cta" id="startSimulationBtn" type="submit">
+              <span class="cta-glow"></span>
+              <span class="cta-text">Etkileşimi Başlat</span>
+            </button>
+          </form>
+        </section>
+
+        <section class="glass-panel log-panel">
+          <div class="panel-head">
+            <div>
+              <p class="eyebrow">GERÇEK ZAMANLI AKIŞ</p>
+              <h2>Canlı İşlem Günlüğü <span class="log-count" id="logCount">0</span></h2>
+            </div>
+            <button type="button" class="ghost-btn small" id="clearLogsBtn">Günlüğü Temizle</button>
+          </div>
+
+          <div class="log-filters" id="logFilters">
+            <button type="button" class="filter-chip active" data-log-filter="all">Tümü</button>
+            <button type="button" class="filter-chip" data-log-filter="like">Beğeni</button>
+            <button type="button" class="filter-chip" data-log-filter="comment">Yorum</button>
+            <button type="button" class="filter-chip" data-log-filter="follow">Takip</button>
+            <button type="button" class="filter-chip" data-log-filter="view">Görüntülenme</button>
+            <button type="button" class="filter-chip" data-log-filter="download">İndirme</button>
+          </div>
+
+          <div class="run-summary hidden" id="runSummary"></div>
+
+          <div class="log-stream" id="logStream" aria-live="polite">
+            <div class="log-empty">
+              <p>Henüz simülasyon başlatılmadı.</p>
+              <small>Soldaki panelden hedef ve etkileşim miktarlarını seçip <strong>Etkileşimi Başlat</strong> butonuna tıklayın.</small>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script src="/assets/js/bot-panel.js"></script>
+  </body>
+</html>

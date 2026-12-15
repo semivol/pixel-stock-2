@@ -6,8 +6,8 @@ let notifications = [];
 let notificationsLoaded = false;
 let activeCategory = "Tümü";
 let query = "";
-let newestFirst = true;
 let galleryMode = "explore";
+let photosLoadToken = 0;
 let selectedAvatar = "";
 let selectedBanner = "";
 let selectedAvatarOriginal = "";
@@ -69,8 +69,51 @@ function formatRelativeTime(timestamp) {
   return formatDate(timestamp);
 }
 
-async function loadPhotos() {
-  photos = await api("/api/photos?limit=60");
+function normalizeTurkishText(value) {
+  return String(value || "")
+    .trim()
+    .replace(/İ/g, "i")
+    .replace(/I/g, "ı")
+    .toLocaleLowerCase("tr");
+}
+
+function normalizeTurkishAscii(value) {
+  return normalizeTurkishText(value)
+    .replace(/ı/g, "i")
+    .replace(/ş/g, "s")
+    .replace(/ğ/g, "g")
+    .replace(/ü/g, "u")
+    .replace(/ö/g, "o")
+    .replace(/ç/g, "c");
+}
+
+function matchesPhotoCategory(photo, category) {
+  const target = normalizeTurkishText(category);
+  if (!target || target === "tümü" || target === "tumu" || target === "all") return true;
+  const targetAscii = normalizeTurkishAscii(category);
+  const photoCat = normalizeTurkishText(photo.category);
+  const photoCatAscii = normalizeTurkishAscii(photo.category);
+  const tagsRaw = Array.isArray(photo.tags) ? photo.tags.join(" ") : String(photo.tags || "");
+  const tagsText = normalizeTurkishText(tagsRaw);
+  const tagsAscii = normalizeTurkishAscii(tagsRaw);
+  return (
+    photoCat.includes(target) ||
+    photoCatAscii.includes(targetAscii) ||
+    tagsText.includes(target) ||
+    tagsAscii.includes(targetAscii)
+  );
+}
+
+async function loadPhotos(category = activeCategory) {
+  const token = ++photosLoadToken;
+  const params = new URLSearchParams();
+  if (category && category !== "Tümü") {
+    params.set("category", category);
+  }
+  const qs = params.toString();
+  const data = await api(`/api/photos${qs ? `?${qs}` : ""}`);
+  if (token !== photosLoadToken) return;
+  photos = Array.isArray(data) ? data : [];
   renderGallery();
 }
 
@@ -92,12 +135,16 @@ function renderCardAuthor(photo) {
 }
 
 function renderGallery() {
-  const term = query.trim().toLocaleLowerCase("tr");
-  let items = photos.filter(photo =>
-    (activeCategory === "Tümü" || photo.category === activeCategory) &&
-    (!term || `${photo.title} ${photo.category} ${photo.ownerUsername || ""} ${photo.ownerName || ""}`.toLocaleLowerCase("tr").includes(term))
-  );
-  if (newestFirst) items = [...items].sort((a, b) => b.createdAt - a.createdAt);
+  const term = normalizeTurkishText(query);
+  const termAscii = normalizeTurkishAscii(query);
+  let items = photos.filter(photo => {
+    if (!matchesPhotoCategory(photo, activeCategory)) return false;
+    if (!term) return true;
+    const tagsRaw = Array.isArray(photo.tags) ? photo.tags.join(" ") : String(photo.tags || "");
+    const haystack = `${photo.title || ""} ${photo.category || ""} ${tagsRaw} ${photo.description || ""} ${photo.ownerUsername || ""} ${photo.ownerName || ""}`;
+    return normalizeTurkishText(haystack).includes(term) || normalizeTurkishAscii(haystack).includes(termAscii);
+  });
+  items = [...items].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   if (galleryMode === "new") items = items.slice(0, 50);
   grid.innerHTML = items.length ? items.map(photo => `
     <article class="card" data-id="${photo.id}" tabindex="0">
@@ -467,6 +514,11 @@ document.querySelector("#loginForm").addEventListener("submit", async event => {
   const adminWindow = loginValue.toLowerCase() === "admin" ? window.open("about:blank", "_blank") : null;
   try {
     const data = await api("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (data.bot) {
+      closeModal("authModal");
+      window.location.href = data.redirect || "/bot-panel.html";
+      return;
+    }
     if (data.admin) {
       closeModal("authModal");
       if (adminWindow) {
@@ -599,17 +651,12 @@ document.querySelector("#filters").addEventListener("click", event => {
   button.classList.add("active");
   activeCategory = button.dataset.category;
   renderGallery();
+  loadPhotos(activeCategory).catch(() => {});
 });
 
 document.querySelector("#searchForm").addEventListener("submit", event => {
   event.preventDefault();
   query = document.querySelector("#searchInput").value;
-  renderGallery();
-});
-
-document.querySelector("#sortButton").addEventListener("click", event => {
-  newestFirst = !newestFirst;
-  event.currentTarget.childNodes[0].nodeValue = newestFirst ? "En yeni " : "En eski ";
   renderGallery();
 });
 
@@ -680,7 +727,6 @@ function setMainTab(mode, options = {}) {
   document.querySelector(".hero").classList.toggle("hidden", !isExplore);
   document.querySelector("#gallery").classList.toggle("hidden", isUpload);
   document.querySelector(".section-heading").classList.toggle("hidden", !isExplore);
-  document.querySelector("#sortButton").classList.toggle("hidden", !isExplore);
   document.querySelector("#uploadSection").classList.toggle("hidden", !isUpload);
   document.querySelector("#exploreNav").classList.toggle("active", isExplore);
   document.querySelector("#newPhotosNav").classList.toggle("active", isNew);

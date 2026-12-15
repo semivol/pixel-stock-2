@@ -127,8 +127,6 @@ button { cursor: pointer; }
 .upload-error { min-height: 18px; margin: 0; color: #a95243; font-size: 12px; }
 .section-heading { display: flex; align-items: end; justify-content: space-between; margin-bottom: 22px; }
 .section-heading h2 { margin: 0; font-family: "Manrope", sans-serif; font-size: 29px; }
-.sort-button { border: 0; background: transparent; color: var(--muted); }
-.sort-button span { margin-left: 6px; }
 .gallery { columns: 4 230px; column-gap: 16px; }
 .card { break-inside: avoid; margin: 0 0 16px; padding: 0; border: 0; position: relative; overflow: hidden; border-radius: 14px; background: transparent; cursor: pointer; contain: layout style; }
 .card > img { display: block; width: 100%; height: auto; border: 0; background: transparent; transition: transform .5s cubic-bezier(.2,.7,.2,1); }

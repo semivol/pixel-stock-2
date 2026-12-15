@@ -90,6 +90,15 @@ function normalizeDb(raw) {
       if (typeof comment.parentId !== "string") comment.parentId = "";
     });
     photo.reports = Array.isArray(photo.reports) ? photo.reports : [];
+    if (Array.isArray(photo.tags)) {
+      photo.tags = photo.tags.map(tag => String(tag || "").trim()).filter(Boolean);
+    } else if (typeof photo.tags === "string") {
+      photo.tags = photo.tags.split(/[,\s#]+/).map(tag => tag.trim()).filter(Boolean);
+    } else {
+      photo.tags = [];
+    }
+    photo.views = Number.isFinite(Number(photo.views)) && Number(photo.views) >= 0 ? Math.floor(Number(photo.views)) : 0;
+    photo.downloads = Number.isFinite(Number(photo.downloads)) && Number(photo.downloads) >= 0 ? Math.floor(Number(photo.downloads)) : 0;
     if (typeof photo.profileVisible !== "boolean") photo.profileVisible = true;
   });
   state.users.forEach(user => {
@@ -125,24 +134,37 @@ function readLocalSeedData() {
 let db = normalizeDb({ users: [], photos: [] });
 
 const DEV_PASSWORD = process.env.DEV_PASSWORD || "taylan123";
+const BOT_USERNAME = "bot";
+const BOT_PASSWORD = process.env.BOT_PASSWORD || "bot123";
+const RESERVED_USERNAMES = new Set(["admin", "bot"]);
 
 function isAutoApproveEnabled() {
   return Boolean(db.settings && db.settings.autoApprove === true);
 }
 
-function verifyDevPassword(input) {
-  const expected = Buffer.from(String(DEV_PASSWORD), "utf8");
-  const actual = Buffer.from(String(input || ""), "utf8");
+function verifySecretEqual(expectedStr, actualStr) {
+  const expected = Buffer.from(String(expectedStr), "utf8");
+  const actual = Buffer.from(String(actualStr || ""), "utf8");
   if (expected.length === 0 || expected.length !== actual.length) return false;
   return crypto.timingSafeEqual(expected, actual);
 }
 
+function verifyDevPassword(input) {
+  return verifySecretEqual(DEV_PASSWORD, input);
+}
+
+function verifyBotPassword(input) {
+  return verifySecretEqual(BOT_PASSWORD, input);
+}
+
 const userSessions = new Map();
 const adminSessions = new Map();
+const botSessions = new Map();
 
 function applySessionsData(saved) {
   userSessions.clear();
   adminSessions.clear();
+  botSessions.clear();
   if (!saved || typeof saved !== "object") return;
   if (Array.isArray(saved.users)) {
     saved.users.forEach(entry => {
@@ -154,6 +176,11 @@ function applySessionsData(saved) {
   if (Array.isArray(saved.admins)) {
     saved.admins.forEach(token => {
       if (typeof token === "string") adminSessions.set(token, true);
+    });
+  }
+  if (Array.isArray(saved.bots)) {
+    saved.bots.forEach(token => {
+      if (typeof token === "string") botSessions.set(token, true);
     });
   }
 }
@@ -178,7 +205,8 @@ function flushSessions() {
     sessionsSavePending = false;
     const payload = {
       users: Array.from(userSessions.entries()),
-      admins: Array.from(adminSessions.keys())
+      admins: Array.from(adminSessions.keys()),
+      bots: Array.from(botSessions.keys())
     };
     const serialized = JSON.stringify(payload);
     if (usePostgres) {
@@ -288,6 +316,88 @@ const ALLOWED_CATEGORIES = ["Doğa", "Plaj", "Şehir", "Portre", "Mimari", "Seya
 
 function isValidCategory(value) {
   return typeof value === "string" && ALLOWED_CATEGORIES.includes(value.trim());
+}
+
+function normalizeTurkishText(value) {
+  return String(value || "")
+    .trim()
+    .replace(/İ/g, "i")
+    .replace(/I/g, "ı")
+    .toLocaleLowerCase("tr");
+}
+
+function normalizeTurkishAscii(value) {
+  return normalizeTurkishText(value)
+    .replace(/ı/g, "i")
+    .replace(/ş/g, "s")
+    .replace(/ğ/g, "g")
+    .replace(/ü/g, "u")
+    .replace(/ö/g, "o")
+    .replace(/ç/g, "c");
+}
+
+function photoTagsText(photo) {
+  if (!photo) return "";
+  if (Array.isArray(photo.tags)) return photo.tags.join(" ");
+  if (typeof photo.tags === "string") return photo.tags;
+  return "";
+}
+
+function matchesCategoryFilter(photo, rawCategory) {
+  const cat = normalizeTurkishText(rawCategory);
+  if (!cat || cat === "tümü" || cat === "tumu" || cat === "all") return true;
+  const catAscii = normalizeTurkishAscii(rawCategory);
+  const photoCat = normalizeTurkishText(photo.category);
+  const photoCatAscii = normalizeTurkishAscii(photo.category);
+  const tagsRaw = photoTagsText(photo);
+  const tagsText = normalizeTurkishText(tagsRaw);
+  const tagsAscii = normalizeTurkishAscii(tagsRaw);
+  return (
+    photoCat.includes(cat) ||
+    photoCatAscii.includes(catAscii) ||
+    tagsText.includes(cat) ||
+    tagsAscii.includes(catAscii)
+  );
+}
+
+function matchesSearchQuery(photo, rawQuery, usersById = null) {
+  const q = normalizeTurkishText(rawQuery);
+  if (!q) return true;
+  const qAscii = normalizeTurkishAscii(rawQuery);
+  const owner = usersById ? usersById.get(photo.ownerId) : db.users.find(user => user.id === photo.ownerId);
+  const haystack = `${photo.title || ""} ${photo.category || ""} ${photoTagsText(photo)} ${photo.description || ""} ${owner?.username || ""} ${owner?.name || ""}`;
+  return (
+    normalizeTurkishText(haystack).includes(q) ||
+    normalizeTurkishAscii(haystack).includes(qAscii)
+  );
+}
+
+async function fetchApprovedPhotosFromStorage(rawCategory = "") {
+  const normalizedCat = normalizeTurkishText(rawCategory);
+  const hasCategory = Boolean(normalizedCat && normalizedCat !== "tümü" && normalizedCat !== "tumu" && normalizedCat !== "all");
+  const asciiPattern = hasCategory ? `%${normalizeTurkishAscii(rawCategory)}%` : "";
+
+  if (usePostgres && pgPool) {
+    await dbSavePromise;
+    const result = await pgPool.query(
+      `SELECT p AS photo
+       FROM app_state, jsonb_array_elements(COALESCE(data->'photos', '[]'::jsonb)) AS p
+       WHERE id = $1
+         AND p->>'status' = 'approved'
+         AND (
+           $2 = ''
+           OR TRANSLATE(LOWER(COALESCE(p->>'category', '')), 'İIıŞşĞğÜüÖöÇç', 'iiissgguuoocc') LIKE $3
+           OR TRANSLATE(LOWER(COALESCE(p->>'tags', '')), 'İIıŞşĞğÜüÖöÇç', 'iiissgguuoocc') LIKE $3
+         )
+       ORDER BY COALESCE((p->>'createdAt')::bigint, 0) DESC`,
+      [APP_STATE_DB_ID, hasCategory ? normalizedCat : "", asciiPattern]
+    );
+    return result.rows.map(row => row.photo).filter(Boolean);
+  }
+
+  return db.photos
+    .filter(photo => photo.status === "approved" && (!hasCategory || matchesCategoryFilter(photo, rawCategory)))
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 }
 
 const IMAGE_EXT_BY_MIME = {
@@ -748,6 +858,7 @@ function publicPhoto(photo, usersById = null) {
     id: photo.id,
     title: safeTitle,
     category: photo.category,
+    tags: Array.isArray(photo.tags) ? photo.tags : [],
     description: photo.description || "",
     image: thumbUrl,
     thumbUrl,
@@ -759,6 +870,8 @@ function publicPhoto(photo, usersById = null) {
     createdAt: photo.createdAt,
     profileVisible: photo.profileVisible !== false,
     likeCount: Array.isArray(photo.likes) ? photo.likes.length : 0,
+    views: Number(photo.views) || 0,
+    downloads: Number(photo.downloads) || 0,
     comments: Array.isArray(photo.comments)
       ? photo.comments
           .filter(comment => comment.status === "approved")
@@ -780,6 +893,151 @@ function getUser(request) {
 function isAdmin(request) {
   const token = getCookie(request, "pixel_admin");
   return Boolean(token && adminSessions.has(token));
+}
+
+function isBot(request) {
+  const token = getCookie(request, "pixel_bot");
+  return Boolean(token && botSessions.has(token));
+}
+
+const BOT_COMMENT_POOL = {
+  general: [
+    "Harika ışık yakalamışsın!",
+    "Renk tonları ve kadraj çok başarılı.",
+    "Eline sağlık, muazzam kare!",
+    "Kompozisyon gerçekten çok dengeli olmuş.",
+    "Doğal tonlar fotoğrafa ayrı bir derinlik katmış.",
+    "Anı çok güzel yakalamışsın, tebrikler!",
+    "Işık ve gölge uyumu harika görünüyor.",
+    "Netlik ve detaylar çok etkileyici, eline sağlık.",
+    "Bakmaya doyamadım, çok keyifli bir kare.",
+    "Perspektif seçimi mükemmel olmuş!",
+    "Atmosferi çok iyi yansıtmışsın, bayıldım.",
+    "Renk paleti göz alıcı, çok başarılı çekim.",
+    "Sadelik ve estetik bir arada, harika iş.",
+    "Kadraj tercihin çok yerinde, emeğine sağlık.",
+    "Gerçekten ilham verici bir fotoğraf olmuş.",
+    "Detaylardaki keskinlik çok hoşuma gitti.",
+    "Işığın açısı kareye bambaşka bir hava katmış.",
+    "Çok doğal ve samimi bir çekim, tebrikler.",
+    "Görsel hikaye anlatımı çok güçlü olmuş.",
+    "Muhteşem bir an, ellerine sağlık!"
+  ],
+  "Doğa": [
+    "Doğanın renkleri inanılmaz canlı çıkmış!",
+    "Huzur veren bir manzara, harika yakalamışsın.",
+    "Doğal ışık yapraklara çok güzel vurmuş.",
+    "Nefes kesici bir doğa karesi, eline sağlık!"
+  ],
+  "Plaj": [
+    "Denizin tonları ve ışık uyumu şahane!",
+    "Yazın enerjisini hissettiren harika bir kare.",
+    "Ufuk çizgisi ve renk geçişleri çok temiz olmuş.",
+    "Dalga dokusu ve gün ışığı muazzam görünüyor."
+  ],
+  "Şehir": [
+    "Şehir atmosferini çok iyi yakalamışsın!",
+    "Sokak dokusu ve ışıklar harika dengelenmiş.",
+    "Kentsel perspektif ve derinlik çok etkileyici.",
+    "Şehrin ritmini hissettiren çok şık bir kare."
+  ],
+  "Portre": [
+    "İfade ve ışık kullanımı gerçekten çok başarılı!",
+    "Portredeki doğallık ve alan derinliği harika.",
+    "Gözlerdeki ışık çok güzel yakalanmış, eline sağlık.",
+    "Karakterli ve etkileyici bir portre çekimi."
+  ],
+  "Mimari": [
+    "Mimari çizgiler ve simetri kusursuz görünüyor!",
+    "Geometrik hatlar ve ışık gölge oyunu çok başarılı.",
+    "Yapının dokusunu harika açıyla yakalamışsın.",
+    "Perspektif ve detay işçiliği muazzam olmuş."
+  ],
+  "Seyahat": [
+    "Hemen oraya gidesim geldi, harika bir kare!",
+    "Yolculuk ruhunu çok güzel yansıtmışsın.",
+    "Keşif hissini veren çok keyifli bir fotoğraf.",
+    "Mekanın büyüsünü harika kadrajlamışsın!"
+  ]
+};
+
+function pickRandom(list) {
+  if (!Array.isArray(list) || !list.length) return null;
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+function pickRealisticComment(photo, usedTexts = new Set()) {
+  const catPool = BOT_COMMENT_POOL[photo?.category] || [];
+  const combined = [...catPool, ...BOT_COMMENT_POOL.general];
+  const fresh = combined.filter(text => !usedTexts.has(text));
+  return pickRandom(fresh.length ? fresh : combined) || "Harika bir kare, eline sağlık!";
+}
+
+function buildBotOverview() {
+  const approvedUsers = db.users.filter(user => user.status === "approved" && !user.blocked);
+  const usersById = new Map(db.users.map(user => [user.id, user]));
+  const approvedPhotos = dedupePhotosList(
+    db.photos.filter(photo =>
+      photo.status === "approved" &&
+      hasStoredImage(photo.image) &&
+      !isProfileAssetUrl(photo.image)
+    )
+  ).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+  const photoCountByOwner = new Map();
+  let totalLikes = 0;
+  let totalComments = 0;
+  let totalViews = 0;
+  let totalDownloads = 0;
+
+  approvedPhotos.forEach(photo => {
+    if (photo.ownerId) {
+      photoCountByOwner.set(photo.ownerId, (photoCountByOwner.get(photo.ownerId) || 0) + 1);
+    }
+    totalLikes += Array.isArray(photo.likes) ? photo.likes.length : 0;
+    totalComments += Array.isArray(photo.comments) ? photo.comments.filter(c => c.status === "approved").length : 0;
+    totalViews += Number(photo.views) || 0;
+    totalDownloads += Number(photo.downloads) || 0;
+  });
+
+  return {
+    stats: {
+      totalUsers: db.users.length,
+      approvedUsers: approvedUsers.length,
+      totalPhotos: db.photos.length,
+      approvedPhotos: approvedPhotos.length,
+      totalLikes,
+      totalComments,
+      totalViews,
+      totalDownloads
+    },
+    users: approvedUsers.map(user => ({
+      id: user.id,
+      name: user.name,
+      username: user.username,
+      avatar: getUserAvatarUrl(user),
+      followerCount: Array.isArray(user.followers) ? user.followers.length : 0,
+      followingCount: Array.isArray(user.following) ? user.following.length : 0,
+      photoCount: photoCountByOwner.get(user.id) || 0
+    })),
+    photos: approvedPhotos.map(photo => {
+      const owner = usersById.get(photo.ownerId);
+      return {
+        id: photo.id,
+        title: String(photo.title || "").trim() || "Adsız Görsel",
+        category: photo.category || "",
+        thumbUrl: getPhotoThumbUrl(photo),
+        ownerId: photo.ownerId || "",
+        ownerName: owner?.name || owner?.username || "Pixel Stock",
+        ownerUsername: owner?.username || "",
+        likeCount: Array.isArray(photo.likes) ? photo.likes.length : 0,
+        commentCount: Array.isArray(photo.comments) ? photo.comments.filter(c => c.status === "approved").length : 0,
+        views: Number(photo.views) || 0,
+        downloads: Number(photo.downloads) || 0,
+        createdAt: photo.createdAt || 0
+      };
+    })
+  };
 }
 
 function getActor(request) {
@@ -1069,26 +1327,33 @@ async function handleApi(request, response, url) {
     const viewer = getUser(request);
     const queryIndex = request.url.indexOf("?");
     const search = queryIndex >= 0 ? new URLSearchParams(request.url.slice(queryIndex)) : null;
-    const requestedLimit = Number(search?.get("limit"));
-    const limit = Number.isInteger(requestedLimit) && requestedLimit > 0
-      ? Math.min(requestedLimit, 200)
-      : 100;
+    const categoryParam = String(search?.get("category") || "").trim();
+    const queryParam = String(search?.get("q") || "").trim();
+    const rawLimit = search?.get("limit");
+    const parsedLimit = rawLimit && rawLimit !== "all" ? Number(rawLimit) : 0;
+    const limit = Number.isInteger(parsedLimit) && parsedLimit > 0
+      ? Math.min(parsedLimit, 5000)
+      : 0;
     const usersById = new Map(db.users.map(user => [user.id, user]));
-    const approvedPhotos = dedupePhotosList(
-      db.photos.filter(photo =>
+    const rawApproved = await fetchApprovedPhotosFromStorage(categoryParam);
+    let approvedPhotos = dedupePhotosList(
+      rawApproved.filter(photo =>
         photo.status === "approved" &&
         hasStoredImage(photo.image) &&
-        !isProfileAssetUrl(photo.image)
+        !isProfileAssetUrl(photo.image) &&
+        matchesCategoryFilter(photo, categoryParam) &&
+        matchesSearchQuery(photo, queryParam, usersById)
       )
-    )
-      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
-      .slice(0, limit)
-      .map(photo => ({
-        ...publicPhoto(photo, usersById),
-        liked: Boolean(viewer && Array.isArray(photo.likes) && photo.likes.includes(viewer.id)),
-        saved: Boolean(viewer && Array.isArray(photo.savedBy) && photo.savedBy.includes(viewer.id))
-      }));
-    return sendJson(response, 200, approvedPhotos);
+    ).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    if (limit > 0) {
+      approvedPhotos = approvedPhotos.slice(0, limit);
+    }
+    const payload = approvedPhotos.map(photo => ({
+      ...publicPhoto(photo, usersById),
+      liked: Boolean(viewer && Array.isArray(photo.likes) && photo.likes.includes(viewer.id)),
+      saved: Boolean(viewer && Array.isArray(photo.savedBy) && photo.savedBy.includes(viewer.id))
+    }));
+    return sendJson(response, 200, payload);
   }
   if (url === "/api/auth/signup" && request.method === "POST") {
     const body = await readJson(request);
@@ -1099,7 +1364,7 @@ async function handleApi(request, response, url) {
     if (!name || !/^[A-Za-z0-9_]{3,20}$/.test(username) || !/^\S+@\S+\.\S+$/.test(email) || password.length < 6) {
       return sendJson(response, 400, { error: "Bilgileri kontrol edip tekrar deneyin." });
     }
-    if (db.users.some(user => user.username.toLowerCase() === username.toLowerCase() || user.email === email)) {
+    if (RESERVED_USERNAMES.has(username.toLowerCase()) || db.users.some(user => user.username.toLowerCase() === username.toLowerCase() || user.email === email)) {
       return sendJson(response, 409, { error: "Bu kullanıcı adı veya e-posta zaten kayıtlı." });
     }
     const newUserId = id("user");
@@ -1142,6 +1407,14 @@ async function handleApi(request, response, url) {
       setCookie(response, "pixel_admin", token);
       return sendJson(response, 200, { admin: true });
     }
+    if (login.toLowerCase() === BOT_USERNAME) {
+      if (!verifyBotPassword(password)) return sendJson(response, 401, { error: "Giriş bilgileri hatalı." });
+      const token = crypto.randomBytes(24).toString("hex");
+      botSessions.set(token, true);
+      await saveSessions();
+      setCookie(response, "pixel_bot", token);
+      return sendJson(response, 200, { bot: true, redirect: "/bot-panel.html" });
+    }
     const loginKey = login.toLowerCase();
     const usernameKey = loginKey.startsWith("@") ? loginKey.slice(1) : loginKey;
     const user = db.users.find(item =>
@@ -1178,7 +1451,7 @@ async function handleApi(request, response, url) {
     const name = String(body.name || "").trim();
     const username = String(body.username || "").trim();
     if (!name || !/^[A-Za-z0-9_]{3,20}$/.test(username)) return sendJson(response, 400, { error: "Profil bilgileri geçersiz." });
-    if (db.users.some(item => item.id !== user.id && item.username.toLowerCase() === username.toLowerCase())) return sendJson(response, 409, { error: "Bu kullanıcı adı kullanılıyor." });
+    if (RESERVED_USERNAMES.has(username.toLowerCase()) || db.users.some(item => item.id !== user.id && item.username.toLowerCase() === username.toLowerCase())) return sendJson(response, 409, { error: "Bu kullanıcı adı kullanılıyor." });
     user.name = name;
     user.username = username;
     user.bio = String(body.bio || "").slice(0, 500);
@@ -1327,7 +1600,7 @@ async function handleApi(request, response, url) {
     if (typeof body.username === "string") {
       const username = body.username.trim();
       if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) return sendJson(response, 400, { error: "Geçersiz kullanıcı adı." });
-      if (db.users.some(item => item.id !== user.id && item.username.toLowerCase() === username.toLowerCase())) return sendJson(response, 409, { error: "Bu kullanıcı adı kullanılıyor." });
+      if (RESERVED_USERNAMES.has(username.toLowerCase()) || db.users.some(item => item.id !== user.id && item.username.toLowerCase() === username.toLowerCase())) return sendJson(response, 409, { error: "Bu kullanıcı adı kullanılıyor." });
       user.username = username;
     }
     if (typeof body.password === "string" && body.password) {
@@ -1669,6 +1942,7 @@ async function handleApi(request, response, url) {
       id: photoId,
       title,
       category,
+      tags: [category],
       description,
       image: imageUrl,
       height: 620,
@@ -1679,6 +1953,8 @@ async function handleApi(request, response, url) {
       savedBy: [],
       comments: [],
       reports: [],
+      views: 0,
+      downloads: 0,
       profileVisible: true
     };
     if (autoApproved) {
@@ -1700,6 +1976,22 @@ async function handleApi(request, response, url) {
       approved: autoApproved,
       photo: publicPhoto(newPhoto)
     });
+  }
+  const photoView = url.match(/^\/api\/photos\/([^/]+)\/view$/);
+  if (photoView && request.method === "POST") {
+    const photo = db.photos.find(item => item.id === decodeURIComponent(photoView[1]) && item.status === "approved");
+    if (!photo) return sendJson(response, 404, { error: "Görsel bulunamadı." });
+    photo.views = (Number(photo.views) || 0) + 1;
+    await saveDb();
+    return sendJson(response, 200, { views: photo.views });
+  }
+  const photoDownload = url.match(/^\/api\/photos\/([^/]+)\/download$/);
+  if (photoDownload && request.method === "POST") {
+    const photo = db.photos.find(item => item.id === decodeURIComponent(photoDownload[1]) && item.status === "approved");
+    if (!photo) return sendJson(response, 404, { error: "Görsel bulunamadı." });
+    photo.downloads = (Number(photo.downloads) || 0) + 1;
+    await saveDb();
+    return sendJson(response, 200, { downloads: photo.downloads });
   }
   const photoLike = url.match(/^\/api\/photos\/([^/]+)\/like$/);
   if (photoLike && request.method === "POST") {
@@ -1895,6 +2187,272 @@ async function handleApi(request, response, url) {
     photo.status = body.published ? "approved" : "removed";
     await saveDb();
     return sendJson(response, 200, { status: photo.status, published: photo.status === "approved" });
+  }
+  if (url === "/api/bot/session" && request.method === "GET") {
+    return sendJson(response, 200, { bot: isBot(request) });
+  }
+  if (url === "/api/bot/logout" && request.method === "POST") {
+    const token = getCookie(request, "pixel_bot");
+    if (token) {
+      botSessions.delete(token);
+      await saveSessions();
+    }
+    clearCookie(response, "pixel_bot");
+    return sendJson(response, 200, { ok: true });
+  }
+  if (url === "/api/bot/overview" && request.method === "GET") {
+    if (!isBot(request)) return sendJson(response, 401, { error: "Bot oturumu gerekli." });
+    return sendJson(response, 200, buildBotOverview());
+  }
+  if (url === "/api/bot/simulate" && request.method === "POST") {
+    if (!isBot(request)) return sendJson(response, 401, { error: "Bot oturumu gerekli." });
+    const body = await readJson(request);
+    const targetMode = ["all", "photo", "user"].includes(body.targetMode) ? body.targetMode : "all";
+    const targetPhotoId = String(body.targetPhotoId || "").trim();
+    const targetUserId = String(body.targetUserId || "").trim();
+    const clampCount = (val, max) => Math.max(0, Math.min(max, Math.floor(Number(val) || 0)));
+    const likeCountReq = clampCount(body.likes, 200);
+    const commentCountReq = clampCount(body.comments, 100);
+    const followCountReq = clampCount(body.follows, 100);
+    const viewCountReq = clampCount(body.views, 2000);
+    const downloadCountReq = clampCount(body.downloads, 500);
+
+    if (likeCountReq + commentCountReq + followCountReq + viewCountReq + downloadCountReq === 0) {
+      return sendJson(response, 400, { error: "En az bir etkileşim miktarı 0'dan büyük olmalıdır." });
+    }
+
+    const realUsers = db.users.filter(user => user.status === "approved" && !user.blocked);
+    const allApprovedPhotos = db.photos.filter(photo =>
+      photo.status === "approved" &&
+      hasStoredImage(photo.image) &&
+      !isProfileAssetUrl(photo.image)
+    );
+
+    let targetPhotos = [];
+    let targetUsers = [];
+
+    if (targetMode === "photo") {
+      const targetPhoto = allApprovedPhotos.find(photo => photo.id === targetPhotoId);
+      if (!targetPhoto) return sendJson(response, 404, { error: "Seçilen onaylı fotoğraf bulunamadı." });
+      targetPhotos = [targetPhoto];
+      const owner = realUsers.find(user => user.id === targetPhoto.ownerId);
+      if (owner) targetUsers = [owner];
+    } else if (targetMode === "user") {
+      const targetUser = realUsers.find(user => user.id === targetUserId);
+      if (!targetUser) return sendJson(response, 404, { error: "Seçilen onaylı kullanıcı bulunamadı." });
+      targetUsers = [targetUser];
+      targetPhotos = allApprovedPhotos.filter(photo => photo.ownerId === targetUser.id);
+    } else {
+      targetPhotos = allApprovedPhotos;
+      targetUsers = realUsers;
+    }
+
+    const logs = [];
+    const summary = { likes: 0, comments: 0, follows: 0, views: 0, downloads: 0 };
+    let mutated = false;
+
+    if (likeCountReq > 0) {
+      if (!targetPhotos.length) {
+        logs.push({ type: "info", message: "Beğeni uygulanacak onaylı fotoğraf bulunamadı.", timestamp: Date.now() });
+      } else if (!realUsers.length) {
+        logs.push({ type: "info", message: "Beğeni yapacak onaylı gerçek kullanıcı bulunamadı.", timestamp: Date.now() });
+      } else {
+        for (let i = 0; i < likeCountReq; i++) {
+          const candidates = targetPhotos.filter(photo => {
+            const likes = Array.isArray(photo.likes) ? photo.likes : [];
+            return realUsers.some(user => !likes.includes(user.id));
+          });
+          if (!candidates.length) {
+            logs.push({
+              type: "info",
+              message: `Tüm onaylı kullanıcılar hedef fotoğrafları zaten beğendi (${summary.likes}/${likeCountReq} uygulandı).`,
+              timestamp: Date.now()
+            });
+            break;
+          }
+          const photo = pickRandom(candidates);
+          photo.likes = Array.isArray(photo.likes) ? photo.likes : [];
+          const nonOwnerEligible = realUsers.filter(user => user.id !== photo.ownerId && !photo.likes.includes(user.id));
+          const anyEligible = realUsers.filter(user => !photo.likes.includes(user.id));
+          const actor = pickRandom(nonOwnerEligible.length ? nonOwnerEligible : anyEligible);
+          if (!actor) continue;
+          photo.likes.push(actor.id);
+          if (photo.ownerId && photo.ownerId !== actor.id) {
+            db.notifications = db.notifications.filter(item => !(item.userId === photo.ownerId && item.type === "like" && item.actorId === actor.id && item.photoId === photo.id));
+            createNotification({
+              userId: photo.ownerId,
+              type: "like",
+              actorId: actor.id,
+              photoId: photo.id,
+              photoTitle: photo.title
+            });
+          }
+          summary.likes += 1;
+          mutated = true;
+          logs.push({
+            type: "like",
+            actorUsername: actor.username,
+            actorName: actor.name,
+            targetId: photo.id,
+            targetTitle: photo.title || "Adsız Görsel",
+            message: `@${actor.username} → "${photo.title || "Adsız Görsel"}" fotoğrafını beğendi`,
+            timestamp: Date.now()
+          });
+        }
+      }
+    }
+
+    if (commentCountReq > 0) {
+      if (!targetPhotos.length) {
+        logs.push({ type: "info", message: "Yorum yapılacak onaylı fotoğraf bulunamadı.", timestamp: Date.now() });
+      } else if (!realUsers.length) {
+        logs.push({ type: "info", message: "Yorum yapacak onaylı gerçek kullanıcı bulunamadı.", timestamp: Date.now() });
+      } else {
+        for (let i = 0; i < commentCountReq; i++) {
+          const photo = pickRandom(targetPhotos);
+          const nonOwnerUsers = realUsers.filter(user => user.id !== photo.ownerId);
+          const actor = pickRandom(nonOwnerUsers.length ? nonOwnerUsers : realUsers);
+          if (!photo || !actor) continue;
+          photo.comments = Array.isArray(photo.comments) ? photo.comments : [];
+          const existingTexts = new Set(photo.comments.map(c => c.text));
+          const text = pickRealisticComment(photo, existingTexts);
+          const newComment = {
+            id: id("comment"),
+            parentId: "",
+            userId: actor.id,
+            name: actor.name,
+            username: actor.username,
+            text,
+            status: "approved",
+            reports: [],
+            createdAt: Date.now() - Math.floor(Math.random() * 1500),
+            notified: true
+          };
+          photo.comments.push(newComment);
+          if (photo.ownerId && photo.ownerId !== actor.id) {
+            createNotification({
+              userId: photo.ownerId,
+              type: "photo_comment",
+              actorId: actor.id,
+              photoId: photo.id,
+              photoTitle: photo.title,
+              commentId: newComment.id,
+              preview: text.slice(0, 120)
+            });
+          }
+          summary.comments += 1;
+          mutated = true;
+          logs.push({
+            type: "comment",
+            actorUsername: actor.username,
+            actorName: actor.name,
+            targetId: photo.id,
+            targetTitle: photo.title || "Adsız Görsel",
+            detail: text,
+            message: `@${actor.username} → "${photo.title || "Adsız Görsel"}" fotoğrafına yorum yaptı: "${text}"`,
+            timestamp: Date.now()
+          });
+        }
+      }
+    }
+
+    if (followCountReq > 0) {
+      if (!targetUsers.length || realUsers.length < 2) {
+        logs.push({ type: "info", message: "Takip işlemi için yeterli onaylı kullanıcı bulunamadı.", timestamp: Date.now() });
+      } else {
+        for (let i = 0; i < followCountReq; i++) {
+          const eligibleTargets = targetUsers.filter(target => {
+            const followers = Array.isArray(target.followers) ? target.followers : [];
+            return realUsers.some(actor => actor.id !== target.id && !followers.includes(actor.id));
+          });
+          if (!eligibleTargets.length) {
+            logs.push({
+              type: "info",
+              message: `Tüm olası gerçek kullanıcı takipleri tamamlandı (${summary.follows}/${followCountReq} uygulandı).`,
+              timestamp: Date.now()
+            });
+            break;
+          }
+          const target = pickRandom(eligibleTargets);
+          target.followers = Array.isArray(target.followers) ? target.followers : [];
+          const eligibleActors = realUsers.filter(actor => actor.id !== target.id && !target.followers.includes(actor.id));
+          const actor = pickRandom(eligibleActors);
+          if (!actor) continue;
+          actor.following = Array.isArray(actor.following) ? actor.following : [];
+          target.followers.push(actor.id);
+          if (!actor.following.includes(target.id)) actor.following.push(target.id);
+          summary.follows += 1;
+          mutated = true;
+          logs.push({
+            type: "follow",
+            actorUsername: actor.username,
+            actorName: actor.name,
+            targetUsername: target.username,
+            targetName: target.name,
+            message: `@${actor.username} → @${target.username} kullanıcısını takip etti`,
+            timestamp: Date.now()
+          });
+        }
+      }
+    }
+
+    if (viewCountReq > 0) {
+      if (!targetPhotos.length) {
+        logs.push({ type: "info", message: "Görüntülenme artırılacak onaylı fotoğraf bulunamadı.", timestamp: Date.now() });
+      } else {
+        const viewBuckets = new Map();
+        for (let i = 0; i < viewCountReq; i++) {
+          const photo = pickRandom(targetPhotos);
+          photo.views = (Number(photo.views) || 0) + 1;
+          viewBuckets.set(photo, (viewBuckets.get(photo) || 0) + 1);
+          summary.views += 1;
+          mutated = true;
+        }
+        viewBuckets.forEach((delta, photo) => {
+          logs.push({
+            type: "view",
+            targetId: photo.id,
+            targetTitle: photo.title || "Adsız Görsel",
+            delta,
+            message: `"${photo.title || "Adsız Görsel"}" fotoğrafına +${delta} görüntülenme eklendi (Toplam: ${photo.views})`,
+            timestamp: Date.now()
+          });
+        });
+      }
+    }
+
+    if (downloadCountReq > 0) {
+      if (!targetPhotos.length) {
+        logs.push({ type: "info", message: "İndirme artırılacak onaylı fotoğraf bulunamadı.", timestamp: Date.now() });
+      } else {
+        const dlBuckets = new Map();
+        for (let i = 0; i < downloadCountReq; i++) {
+          const photo = pickRandom(targetPhotos);
+          photo.downloads = (Number(photo.downloads) || 0) + 1;
+          dlBuckets.set(photo, (dlBuckets.get(photo) || 0) + 1);
+          summary.downloads += 1;
+          mutated = true;
+        }
+        dlBuckets.forEach((delta, photo) => {
+          logs.push({
+            type: "download",
+            targetId: photo.id,
+            targetTitle: photo.title || "Adsız Görsel",
+            delta,
+            message: `"${photo.title || "Adsız Görsel"}" fotoğrafına +${delta} indirme eklendi (Toplam: ${photo.downloads})`,
+            timestamp: Date.now()
+          });
+        });
+      }
+    }
+
+    if (mutated) await saveDb();
+    return sendJson(response, 200, {
+      ok: true,
+      summary,
+      logs,
+      ...buildBotOverview()
+    });
   }
   if (url === "/api/admin/logout" && request.method === "POST") {
     const token = getCookie(request, "pixel_admin");
@@ -2209,7 +2767,7 @@ const contentTypes = {
   ".webp": "image/webp",
   ".gif": "image/gif"
 };
-const publicPages = new Set(["index.html", "admin.html", "profile.html", "account.html", "upload.html", "messages.html"]);
+const publicPages = new Set(["index.html", "admin.html", "bot-panel.html", "profile.html", "account.html", "upload.html", "messages.html"]);
 
 const server = http.createServer(async (request, response) => {
   try {
@@ -2222,6 +2780,11 @@ const server = http.createServer(async (request, response) => {
       return;
     }
     const relativePath = (url === "/" ? "index.html" : url.replace(/^\/+/, "")).replace(/\\/g, "/");
+    if (relativePath === "bot-panel.html" && !isBot(request)) {
+      response.writeHead(302, { Location: "/" });
+      response.end();
+      return;
+    }
     const isAllowedPage = publicPages.has(relativePath);
     const isAsset = relativePath.startsWith("assets/") && !relativePath.includes("/.");
     if (!isAllowedPage && !isAsset) {
