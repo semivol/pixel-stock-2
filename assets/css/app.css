@@ -146,6 +146,89 @@ button { cursor: pointer; }
 .favorite.selected svg { fill: #ef6262; stroke: #ef6262; }
 .empty-state { text-align: center; color: var(--muted); padding: 60px 10px; }
 
+.pagination-bar {
+  margin: 40px auto 6px;
+  padding: 10px 14px;
+  width: fit-content;
+  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 999px;
+  position: relative;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.72), rgba(220, 243, 248, 0.58) 50%, rgba(235, 232, 255, 0.56));
+  border: 1px solid rgba(112, 196, 212, 0.42);
+  box-shadow:
+    0 14px 36px rgba(6, 26, 45, 0.12),
+    0 0 24px rgba(112, 196, 212, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+.pagination-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.pagination-btn {
+  min-width: 40px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(8, 42, 67, 0.12);
+  background: rgba(255, 255, 255, 0.62);
+  color: var(--text);
+  font-family: "Manrope", "DM Sans", sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+.pagination-nav {
+  padding: 0 16px;
+}
+.pagination-btn:hover:not(:disabled):not(.active) {
+  transform: translateY(-1px);
+  border-color: rgba(112, 196, 212, 0.72);
+  background: linear-gradient(135deg, rgba(112, 196, 212, 0.24), rgba(164, 152, 245, 0.2));
+  box-shadow: 0 6px 18px rgba(35, 143, 171, 0.2);
+}
+.pagination-btn.active {
+  border-color: rgba(255, 255, 255, 0.6);
+  background: linear-gradient(135deg, #6bd2e2 0%, #238fab 52%, #7c8cf8 100%);
+  color: #ffffff;
+  box-shadow:
+    0 8px 22px rgba(35, 143, 171, 0.36),
+    0 0 16px rgba(112, 196, 212, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+.pagination-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+.pagination-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.pagination-ellipsis {
+  min-width: 28px;
+  text-align: center;
+  color: var(--muted);
+  font-weight: 800;
+  font-size: 14px;
+  user-select: none;
+}
+
 .hidden { display: none !important; }
 .mobile-upload-fab {
   display: none;

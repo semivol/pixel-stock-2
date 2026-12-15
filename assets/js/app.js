@@ -1,3 +1,15 @@
+const EXPLORE_PAGE_LIMIT = 70;
+const NEW_PHOTOS_LIMIT = 50;
+
+function generateExploreSeed() {
+  if (window.crypto && typeof window.crypto.getRandomValues === "function") {
+    const buf = new Uint32Array(2);
+    window.crypto.getRandomValues(buf);
+    return `${buf[0].toString(36)}${buf[1].toString(36)}`;
+  }
+  return `${Math.floor(Math.random() * 2147483647).toString(36)}${Date.now().toString(36)}`;
+}
+
 let photos = [];
 let currentUser = null;
 let unreadMessages = 0;
@@ -7,6 +19,10 @@ let notificationsLoaded = false;
 let activeCategory = "Tümü";
 let query = "";
 let galleryMode = "explore";
+let exploreSeed = generateExploreSeed();
+let currentPage = 1;
+let totalPages = 1;
+let totalPhotos = 0;
 let photosLoadToken = 0;
 let selectedAvatar = "";
 let selectedBanner = "";
@@ -14,6 +30,7 @@ let selectedAvatarOriginal = "";
 let selectedBannerOriginal = "";
 let uploadImageData = "";
 const grid = document.querySelector("#galleryGrid");
+const paginationBar = document.querySelector("#paginationBar");
 const toast = document.querySelector("#toast");
 
 function showToast(message) {
@@ -104,17 +121,105 @@ function matchesPhotoCategory(photo, category) {
   );
 }
 
-async function loadPhotos(category = activeCategory) {
+async function loadPhotos() {
+  if (galleryMode === "upload") return;
   const token = ++photosLoadToken;
   const params = new URLSearchParams();
-  if (category && category !== "Tümü") {
-    params.set("category", category);
+  if (galleryMode === "new") {
+    params.set("page", "1");
+    params.set("limit", String(NEW_PHOTOS_LIMIT));
+  } else {
+    params.set("page", String(currentPage));
+    params.set("limit", String(EXPLORE_PAGE_LIMIT));
+    params.set("seed", exploreSeed);
+    if (activeCategory && activeCategory !== "Tümü") {
+      params.set("category", activeCategory);
+    }
+    if (query.trim()) {
+      params.set("q", query.trim());
+    }
   }
-  const qs = params.toString();
-  const data = await api(`/api/photos${qs ? `?${qs}` : ""}`);
+  const data = await api(`/api/photos?${params.toString()}`);
   if (token !== photosLoadToken) return;
-  photos = Array.isArray(data) ? data : [];
+  if (Array.isArray(data)) {
+    photos = data;
+    totalPhotos = data.length;
+    totalPages = 1;
+    currentPage = 1;
+  } else {
+    photos = Array.isArray(data.photos) ? data.photos : [];
+    totalPhotos = Number.isFinite(Number(data.total)) ? Number(data.total) : photos.length;
+    totalPages = Math.max(1, Number(data.totalPages) || 1);
+    currentPage = Math.min(Math.max(1, Number(data.page) || 1), totalPages);
+  }
   renderGallery();
+  renderPagination();
+}
+
+function buildPaginationPages(current, total) {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, idx) => idx + 1);
+  }
+  const pages = [1];
+  let start = Math.max(2, current - 1);
+  let end = Math.min(total - 1, current + 1);
+  if (current <= 3) {
+    start = 2;
+    end = 4;
+  } else if (current >= total - 2) {
+    start = total - 3;
+    end = total - 1;
+  }
+  if (start > 2) pages.push("...");
+  for (let p = start; p <= end; p += 1) {
+    pages.push(p);
+  }
+  if (end < total - 1) pages.push("...");
+  pages.push(total);
+  return pages;
+}
+
+function renderPagination() {
+  if (!paginationBar) return;
+  if (galleryMode !== "explore" || totalPhotos === 0) {
+    paginationBar.classList.add("hidden");
+    paginationBar.innerHTML = "";
+    return;
+  }
+  paginationBar.classList.remove("hidden");
+  const pageItems = buildPaginationPages(currentPage, totalPages);
+  const pagesHtml = pageItems.map(item => {
+    if (item === "...") {
+      return `<span class="pagination-ellipsis" aria-hidden="true">…</span>`;
+    }
+    const isActive = item === currentPage;
+    return `<button class="pagination-btn${isActive ? " active" : ""}" type="button" data-page="${item}"${isActive ? ' aria-current="page"' : ""}>${item}</button>`;
+  }).join("");
+  paginationBar.innerHTML = `
+    <button class="pagination-btn pagination-nav" type="button" data-page="${currentPage - 1}"${currentPage <= 1 ? " disabled" : ""}>← Önceki</button>
+    <div class="pagination-pages">${pagesHtml}</div>
+    <button class="pagination-btn pagination-nav" type="button" data-page="${currentPage + 1}"${currentPage >= totalPages ? " disabled" : ""}>Sonraki →</button>
+  `;
+}
+
+function scrollToGalleryTop() {
+  const galleryEl = document.querySelector("#gallery");
+  if (!galleryEl) return;
+  const topbarHeight = document.querySelector(".topbar")?.offsetHeight || 76;
+  const targetTop = Math.max(0, galleryEl.getBoundingClientRect().top + window.scrollY - topbarHeight - 12);
+  window.scrollTo({ top: targetTop, behavior: "smooth" });
+}
+
+if (paginationBar) {
+  paginationBar.addEventListener("click", event => {
+    const button = event.target.closest("button[data-page]");
+    if (!button || button.disabled) return;
+    const targetPage = Number(button.dataset.page);
+    if (!Number.isInteger(targetPage) || targetPage < 1 || targetPage > totalPages || targetPage === currentPage) return;
+    currentPage = targetPage;
+    scrollToGalleryTop();
+    loadPhotos().catch(() => {});
+  });
 }
 
 function renderCardAuthor(photo) {
@@ -135,17 +240,10 @@ function renderCardAuthor(photo) {
 }
 
 function renderGallery() {
-  const term = normalizeTurkishText(query);
-  const termAscii = normalizeTurkishAscii(query);
-  let items = photos.filter(photo => {
-    if (!matchesPhotoCategory(photo, activeCategory)) return false;
-    if (!term) return true;
-    const tagsRaw = Array.isArray(photo.tags) ? photo.tags.join(" ") : String(photo.tags || "");
-    const haystack = `${photo.title || ""} ${photo.category || ""} ${tagsRaw} ${photo.description || ""} ${photo.ownerUsername || ""} ${photo.ownerName || ""}`;
-    return normalizeTurkishText(haystack).includes(term) || normalizeTurkishAscii(haystack).includes(termAscii);
-  });
-  items = [...items].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  if (galleryMode === "new") items = items.slice(0, 50);
+  let items = photos;
+  if (galleryMode === "new") {
+    items = [...photos].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, NEW_PHOTOS_LIMIT);
+  }
   grid.innerHTML = items.length ? items.map(photo => `
     <article class="card" data-id="${photo.id}" tabindex="0">
       <img src="${escapeHtml(photo.thumbUrl || photo.image)}" alt="${escapeHtml(photo.title)}" loading="lazy" decoding="async" />
@@ -650,14 +748,27 @@ document.querySelector("#filters").addEventListener("click", event => {
   document.querySelectorAll(".filter").forEach(item => item.classList.remove("active"));
   button.classList.add("active");
   activeCategory = button.dataset.category;
-  renderGallery();
-  loadPhotos(activeCategory).catch(() => {});
+  exploreSeed = generateExploreSeed();
+  currentPage = 1;
+  loadPhotos().catch(() => {});
 });
 
 document.querySelector("#searchForm").addEventListener("submit", event => {
   event.preventDefault();
-  query = document.querySelector("#searchInput").value;
-  renderGallery();
+  query = document.querySelector("#searchInput").value.trim();
+  exploreSeed = generateExploreSeed();
+  currentPage = 1;
+  loadPhotos().catch(() => {});
+});
+
+document.querySelector("#searchInput")?.addEventListener("search", event => {
+  const nextValue = event.currentTarget.value.trim();
+  if (nextValue === "" && query !== "") {
+    query = "";
+    exploreSeed = generateExploreSeed();
+    currentPage = 1;
+    loadPhotos().catch(() => {});
+  }
 });
 
 function syncCardLikeState(photo) {
@@ -720,6 +831,7 @@ function syncUploadNotice() {
 }
 
 function setMainTab(mode, options = {}) {
+  const previousMode = galleryMode;
   galleryMode = mode;
   const isExplore = mode === "explore";
   const isNew = mode === "new";
@@ -731,7 +843,12 @@ function setMainTab(mode, options = {}) {
   document.querySelector("#exploreNav").classList.toggle("active", isExplore);
   document.querySelector("#newPhotosNav").classList.toggle("active", isNew);
   document.querySelector("#uploadNav").classList.toggle("active", isUpload);
-  if (!isUpload) renderGallery();
+  renderPagination();
+  if (!isUpload && (options.reload !== false) && previousMode !== mode) {
+    loadPhotos().catch(() => {});
+  } else if (!isUpload) {
+    renderGallery();
+  }
   syncUploadNotice();
   syncMobileUploadFab();
   if (options.updateUrl !== false) {
@@ -843,7 +960,7 @@ const initialParams = new URLSearchParams(window.location.search);
 const initialTab = initialParams.get("tab");
 const initialAuth = initialParams.get("auth");
 if (initialTab === "new" || initialTab === "upload") {
-  setMainTab(initialTab, { updateUrl: false, resetScroll: false });
+  setMainTab(initialTab, { updateUrl: false, resetScroll: false, reload: false });
 }
 
 loadPhotos();

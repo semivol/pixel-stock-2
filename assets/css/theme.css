@@ -693,3 +693,53 @@ body.dark .mobile-upload-fab:hover {
     0 0 28px rgba(112, 196, 212, 0.65),
     inset 0 1px 0 rgba(255, 255, 255, 0.48);
 }
+
+body.dark .pagination-bar {
+  background:
+    linear-gradient(135deg, rgba(11, 28, 42, 0.86), rgba(14, 42, 62, 0.82) 52%, rgba(28, 28, 62, 0.78));
+  border-color: rgba(112, 196, 212, 0.34);
+  box-shadow:
+    0 16px 40px rgba(0, 0, 0, 0.45),
+    0 0 28px rgba(112, 196, 212, 0.2),
+    inset 0 1px 0 rgba(188, 240, 248, 0.16);
+}
+
+body.dark .pagination-btn {
+  background: rgba(8, 24, 38, 0.72);
+  border-color: rgba(164, 205, 216, 0.18);
+  color: #dfeef2;
+}
+
+body.dark .pagination-btn:hover:not(:disabled):not(.active) {
+  background: linear-gradient(135deg, rgba(112, 196, 212, 0.24), rgba(138, 130, 246, 0.24));
+  border-color: rgba(112, 196, 212, 0.62);
+  color: #ffffff;
+  box-shadow: 0 6px 20px rgba(112, 196, 212, 0.26);
+}
+
+body.dark .pagination-btn.active {
+  background: linear-gradient(135deg, #70c4d4 0%, #2a9db9 50%, #8c9bff 100%);
+  border-color: rgba(215, 246, 252, 0.52);
+  color: #051626;
+  box-shadow:
+    0 8px 24px rgba(112, 196, 212, 0.42),
+    0 0 20px rgba(140, 155, 255, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+@media (max-width: 540px) {
+  .pagination-bar {
+    border-radius: 22px;
+    padding: 10px;
+    gap: 6px;
+  }
+  .pagination-btn {
+    min-width: 36px;
+    height: 36px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+  .pagination-nav {
+    padding: 0 12px;
+  }
+}

@@ -372,13 +372,24 @@ function matchesSearchQuery(photo, rawQuery, usersById = null) {
   );
 }
 
-async function fetchApprovedPhotosFromStorage(rawCategory = "") {
+function photoSeedHash(photoId, seed) {
+  return crypto.createHash("md5").update(`${String(photoId || "")}:${String(seed)}`).digest("hex");
+}
+
+async function fetchApprovedPhotosFromStorage(rawCategory = "", rawSeed = "") {
   const normalizedCat = normalizeTurkishText(rawCategory);
   const hasCategory = Boolean(normalizedCat && normalizedCat !== "tümü" && normalizedCat !== "tumu" && normalizedCat !== "all");
   const asciiPattern = hasCategory ? `%${normalizeTurkishAscii(rawCategory)}%` : "";
+  const seed = String(rawSeed || "").trim().slice(0, 64);
 
   if (usePostgres && pgPool) {
     await dbSavePromise;
+    const orderClause = seed
+      ? "ORDER BY md5(COALESCE(p->>'id', '') || ':' || $4)"
+      : "ORDER BY COALESCE((p->>'createdAt')::bigint, 0) DESC";
+    const params = seed
+      ? [APP_STATE_DB_ID, hasCategory ? normalizedCat : "", asciiPattern, seed]
+      : [APP_STATE_DB_ID, hasCategory ? normalizedCat : "", asciiPattern];
     const result = await pgPool.query(
       `SELECT p AS photo
        FROM app_state, jsonb_array_elements(COALESCE(data->'photos', '[]'::jsonb)) AS p
@@ -389,15 +400,20 @@ async function fetchApprovedPhotosFromStorage(rawCategory = "") {
            OR TRANSLATE(LOWER(COALESCE(p->>'category', '')), 'İIıŞşĞğÜüÖöÇç', 'iiissgguuoocc') LIKE $3
            OR TRANSLATE(LOWER(COALESCE(p->>'tags', '')), 'İIıŞşĞğÜüÖöÇç', 'iiissgguuoocc') LIKE $3
          )
-       ORDER BY COALESCE((p->>'createdAt')::bigint, 0) DESC`,
-      [APP_STATE_DB_ID, hasCategory ? normalizedCat : "", asciiPattern]
+       ${orderClause}`,
+      params
     );
     return result.rows.map(row => row.photo).filter(Boolean);
   }
 
-  return db.photos
-    .filter(photo => photo.status === "approved" && (!hasCategory || matchesCategoryFilter(photo, rawCategory)))
-    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  const filtered = db.photos
+    .filter(photo => photo.status === "approved" && (!hasCategory || matchesCategoryFilter(photo, rawCategory)));
+
+  if (seed) {
+    return filtered.sort((a, b) => photoSeedHash(a.id, seed).localeCompare(photoSeedHash(b.id, seed)));
+  }
+
+  return filtered.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 }
 
 const IMAGE_EXT_BY_MIME = {
@@ -1633,13 +1649,18 @@ async function handleApi(request, response, url) {
     const search = queryIndex >= 0 ? new URLSearchParams(request.url.slice(queryIndex)) : null;
     const categoryParam = String(search?.get("category") || "").trim();
     const queryParam = String(search?.get("q") || "").trim();
+    const seedParam = String(search?.get("seed") || "").trim().slice(0, 64);
     const rawLimit = search?.get("limit");
+    const rawPage = search?.get("page");
+    const hasPaginationParams = (rawLimit !== null && rawLimit !== undefined && rawLimit !== "all") || (rawPage !== null && rawPage !== undefined);
     const parsedLimit = rawLimit && rawLimit !== "all" ? Number(rawLimit) : 0;
-    const limit = Number.isInteger(parsedLimit) && parsedLimit > 0
-      ? Math.min(parsedLimit, 5000)
+    const limit = hasPaginationParams
+      ? (Number.isInteger(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 5000) : 70)
       : 0;
+    const parsedPage = rawPage ? Number(rawPage) : 1;
+    const requestedPage = Number.isInteger(parsedPage) && parsedPage > 0 ? parsedPage : 1;
     const usersById = new Map(db.users.map(user => [user.id, user]));
-    const rawApproved = await fetchApprovedPhotosFromStorage(categoryParam);
+    const rawApproved = await fetchApprovedPhotosFromStorage(categoryParam, seedParam);
     let approvedPhotos = dedupePhotosList(
       rawApproved.filter(photo =>
         photo.status === "approved" &&
@@ -1648,15 +1669,35 @@ async function handleApi(request, response, url) {
         matchesCategoryFilter(photo, categoryParam) &&
         matchesSearchQuery(photo, queryParam, usersById)
       )
-    ).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-    if (limit > 0) {
-      approvedPhotos = approvedPhotos.slice(0, limit);
+    );
+    if (seedParam) {
+      approvedPhotos.sort((a, b) => photoSeedHash(a.id, seedParam).localeCompare(photoSeedHash(b.id, seedParam)));
+    } else {
+      approvedPhotos.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     }
-    const payload = approvedPhotos.map(photo => ({
+
+    const mapPhotoPayload = photo => ({
       ...publicPhoto(photo, usersById),
       liked: Boolean(viewer && Array.isArray(photo.likes) && photo.likes.includes(viewer.id)),
       saved: Boolean(viewer && Array.isArray(photo.savedBy) && photo.savedBy.includes(viewer.id))
-    }));
+    });
+
+    if (hasPaginationParams) {
+      const total = approvedPhotos.length;
+      const totalPages = Math.max(1, Math.ceil(total / limit));
+      const page = Math.min(requestedPage, totalPages);
+      const offset = (page - 1) * limit;
+      const pageItems = approvedPhotos.slice(offset, offset + limit).map(mapPhotoPayload);
+      return sendJson(response, 200, {
+        photos: pageItems,
+        total,
+        page,
+        totalPages,
+        limit
+      });
+    }
+
+    const payload = approvedPhotos.map(mapPhotoPayload);
     return sendJson(response, 200, payload);
   }
   if (url === "/api/auth/signup" && request.method === "POST") {
